@@ -67,6 +67,7 @@ export function cueCommand(command,root,opts) {
   }
   if(command==='coverage') {
     const coverageWarnings=[],cards=list(root,coverageWarnings), archive=inside(root,'.project-memory/archive');
+    const reviewed=load(root,'reviewed',coverageWarnings);
     const sources=[];
     if(fs.existsSync(archive)) for(const name of fs.readdirSync(archive)) {
       if(name.startsWith('.pending-')) continue;
@@ -74,7 +75,7 @@ export function cueCommand(command,root,opts) {
       try {
         const lines=readText(inside(root,relative)).split(/\r?\n/);
         const covered=new Set(),skipped=new Set(); const stale=[];
-        for(const rec of load(root,'reviewed',coverageWarnings).filter(r=>r.source.path.replaceAll('\\','/')===relative)){try{if(evidence(root,rec.source).sha256!==rec.source.sha256)throw Error('Changed skip');for(let n=rec.source.startLine;n<=rec.source.endLine;n++)skipped.add(n);}catch{stale.push(rec.id);}}
+        for(const rec of reviewed.filter(r=>r.source.path.replaceAll('\\','/')===relative)){try{if(evidence(root,rec.source).sha256!==rec.source.sha256)throw Error('Changed skip');for(let n=rec.source.startLine;n<=rec.source.endLine;n++)skipped.add(n);}catch{stale.push(rec.id);}}
         for(const card of cards.filter(c=>c.source.path.replaceAll('\\','/')===relative)) {
           try {
             if(evidence(root,card.source).sha256!==card.source.sha256) {stale.push(card.id);continue;}
@@ -146,10 +147,29 @@ export function cueCommand(command,root,opts) {
   const limit=Number(opts.limit??5);
   if(!Number.isInteger(limit)||limit<1||limit>20) throw Error('recall limit must be 1..20');
   const terms=[...new Set(norm(opts.query).split(/[\s,，、;；|]+/u).filter(Boolean))];
-  const superseded=new Set(cards.flatMap(c=>c.supersedes));
+  const sourceStates=new Map();
+  function stateOf(card) {
+    if(!sourceStates.has(card.id)) {
+      let state='unchanged';
+      try {if(evidence(root,card.source).sha256!==card.source.sha256) state='changed';}
+      catch {state='unavailable';}
+      sourceStates.set(card.id,state);
+    }
+    return sourceStates.get(card.id);
+  }
+  const replacements=new Map(), disputed=new Map();
+  for(const card of cards) {
+    if(!card.supersedes.length) continue;
+    const valid=card.status==='confirmed'&&stateOf(card)==='unchanged';
+    const index=valid?replacements:disputed;
+    for(const id of card.supersedes) {
+      if(!index.has(id)) index.set(id,[]);
+      index.get(id).push(card.id);
+    }
+  }
   const ranked=[];
   for(const card of cards) {
-    if((card.status==='superseded'||superseded.has(card.id))&&opts['current-only']&&!opts['include-superseded']) continue;
+    if((card.status==='superseded'||replacements.has(card.id))&&opts['current-only']&&!opts['include-superseded']) continue;
     const fields=[['cues',6],['aliases',6],['entities',5],['context',3],['title',2],['summary',1]];
     let score=0;const matched=[];
     for(const term of terms) {
@@ -164,15 +184,58 @@ export function cueCommand(command,root,opts) {
   }
   ranked.sort((a,b)=>b.score-a.score||a.card.id.localeCompare(b.card.id));
   const feedback=load(root,'feedback',warnings),resolutions=load(root,'resolutions',warnings);
+  const details=opts.details===true;
+  const query=queryKey(opts.query);
+  const latestByFeedback=new Map();
+  for(const resolution of resolutions) {
+    const group=latestByFeedback.get(resolution.feedback)??[];
+    group.push(resolution);
+    latestByFeedback.set(resolution.feedback,group);
+  }
+  for(const group of latestByFeedback.values()) {
+    group.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));
+  }
   const hits=ranked.slice(0,limit).map(({card,score,matched})=>{
-    let sourceState='unchanged';
-    try {if(evidence(root,card.source).sha256!==card.source.sha256) sourceState='changed';} catch {sourceState='unavailable';}
-    const replacedBy=cards.filter(c=>c.supersedes.includes(card.id)).map(c=>c.id);
-    const relevantFeedback=feedback.filter(f=>f.card===card.id&&queryKey(f.query)===queryKey(opts.query));
-    const feedbackSummary={count:relevantFeedback.length,ratings:{correct:0,irrelevant:0,outdated:0},recent:relevantFeedback.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,3).map(f=>{let sourceState='unchanged';try{if(evidence(root,f.source).sha256!==f.source.sha256)sourceState='changed';}catch{sourceState='unavailable';}return {id:f.id,rating:f.rating,actor:f.actor,reason:f.reason,source:f.source,sourceState};})};
-    feedbackSummary.processing=relevantFeedback.map(f=>{const events=resolutions.filter(r=>r.feedback===f.id).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));const latest=events[0];let valid=true;if(latest){try{const ev=evidence(root,latest.source);if(ev.sha256!==latest.source.sha256||!ev.text.includes(latest.quote))throw Error('Resolution evidence changed');for(const id of latest.cards){const c=cards.find(c=>c.id===id);if(!c||evidence(root,c.source).sha256!==c.source.sha256)throw Error('Linked card unavailable');}}catch(e){valid=false;warnings.push({file:'resolutions/'+latest.id,error:e.message});}}return {feedback:f.id,state:latest?(valid?latest.state:'needs-review'):'pending',recordedState:latest?.state,cards:latest?.cards??[],events:events.map(e=>e.id)};});
-    for(const f of relevantFeedback) if(Object.hasOwn(feedbackSummary.ratings,f.rating))feedbackSummary.ratings[f.rating]++;
-    return {id:card.id,title:card.title,summary:card.summary,status:card.status,effectiveStatus:superseded.has(card.id)?'superseded':card.status,score,matched,source:card.source,sourceState,related:card.related,supersedes:card.supersedes,replacedBy,feedback:feedbackSummary};
+    const sourceState=stateOf(card);
+    const replacedBy=replacements.get(card.id)??[];
+    const replacementNeedsReview=disputed.get(card.id)??[];
+    const relevant=feedback.filter(f=>f.card===card.id&&queryKey(f.query)===query);
+    const feedbackSummary={
+      count:relevant.length,
+      ratings:{correct:0,irrelevant:0,outdated:0},
+      states:{pending:0,reviewed:0,corrected:0,'no-change':0,dismissed:0,'needs-review':0}
+    };
+    if(details) feedbackSummary.processing=[];
+    for(const entry of relevant) {
+      feedbackSummary.ratings[entry.rating]++;
+      const events=latestByFeedback.get(entry.id)??[];
+      const latest=events[0];
+      let state=latest?.state??'pending';
+      if(latest) {
+        try {
+          const ev=evidence(root,latest.source);
+          if(ev.sha256!==latest.source.sha256||!ev.text.includes(latest.quote)) throw Error('Resolution evidence changed');
+          for(const id of latest.cards) {
+            const linked=cards.find(c=>c.id===id);
+            if(!linked||stateOf(linked)!=='unchanged') throw Error('Linked card unavailable');
+          }
+        } catch(e) {
+          state='needs-review';
+          warnings.push({file:'resolutions/'+latest.id,error:e.message});
+        }
+      }
+      feedbackSummary.states[state]++;
+      if(details) feedbackSummary.processing.push({feedback:entry.id,state,recordedState:latest?.state,cards:latest?.cards??[],events:events.map(event=>event.id)});
+    }
+    if(details) {
+      feedbackSummary.recent=relevant.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,3).map(entry=>{
+        let sourceState='unchanged';
+        try {if(evidence(root,entry.source).sha256!==entry.source.sha256) sourceState='changed';}
+        catch {sourceState='unavailable';}
+        return {id:entry.id,rating:entry.rating,actor:entry.actor,reason:entry.reason,source:entry.source,sourceState};
+      });
+    }
+    return {id:card.id,title:card.title,summary:card.summary,status:card.status,effectiveStatus:replacedBy.length?'superseded':replacementNeedsReview.length&&card.status!=='superseded'?'needs-review':card.status,score,matched,source:card.source,sourceState,related:card.related,supersedes:card.supersedes,replacedBy,replacementNeedsReview,feedback:feedbackSummary};
   });
-  return {mode:'local-cue-matching',hits,warnings,totalMatches:ranked.length,hint:hits.length?'Read source before relying on recalled candidates.':'No cue match; try alternate cues or raw search. Missing cards do not imply no history.'};
+  return {mode:'local-cue-matching',hits,warnings:details?warnings:warnings.slice(0,3),warningCount:warnings.length,totalMatches:ranked.length,hint:hits.length?'Read source before relying on recalled candidates.':'No cue match; try alternate cues or raw search. Missing cards do not imply no history.'};
 }

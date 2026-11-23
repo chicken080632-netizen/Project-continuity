@@ -1,9 +1,11 @@
 ---
 name: project-continuity
-description: Maintain local project memory across chats and coordinate role-based agents with compact artifact handoffs, including temporary image workers. Use for continuity setup, resuming projects, checkpoints, conversation archiving, or requested multi-agent workflows; not routine factual questions.
+description: Maintain local project memory across chats and coordinate role-based agents with compact artifact handoffs, including temporary image workers. Use for continuity setup, resuming projects, checkpoints, conversation archiving, or project tasks whose independent workstreams benefit from authorized delegation; not routine factual questions.
 ---
 
-# 项目协作与长期记忆 · v2.5
+# 项目协作与长期记忆 · v2.8
+
+日常接续优先运行 resume（默认 1200 字符），再按需读原文。进入同一任务后，只在主题或需求变化时重新检索。完整反馈和委派事件用 --details 按需查看，trace 与全量体检留给追溯和排障。需求变更用 impact 查直接引用，争议记忆用 trace 查来源。交接先预览选择文件再导出，接手后验证清单。检索调优用 recall-eval 重跑固定用例。命令见 [v2.6 接续与交接](references/continuity-v2.6.md)。
 
 可靠性与恢复按 [v2.5 完整性协议](references/integrity-v2.5.md) 执行：recall 返回有效候选与 warnings，不能隐瞒损坏记录；doctor 汇总归档、卡片、反馈及任务。无需建卡的归档片段用 review-skip 记录理由和来源，不能算成已提取特征。反馈处理用 feedback-resolve 保存状态/关联卡并重新检索。交付先 task-bind 固定文件与修订，集成前 task-verify 并实际验收内容，不仅检查需求版本。
 
@@ -17,9 +19,9 @@ description: Maintain local project memory across chats and coordinate role-base
 
 ## 每次接收项目任务的主动检查
 
-不要等待用户再次说“读取记忆”或“使用多 agents”。在已加载本 Skill 且任务范围明确时，先定位用户指定项目根目录（否则当前工作目录），检查其 AGENTS.md、.project-memory/INDEX.md。已有入口则先按线索 recall 并核对来源；没有卡片时检索 requirements、decisions 和相关原文，不能因 recall 空结果跳过已有约束。不盲目遍历其他项目，路径缺失时如实说明。
+不要等待用户再次说“读取记忆”或“使用多 agents”。在已加载本 Skill 且任务范围明确时，先定位用户指定项目根目录（否则当前工作目录），检查其 AGENTS.md、.project-memory/INDEX.md。已有入口则先用限长 resume 并核对必要来源；没有卡片时检索 requirements、decisions 和相关原文，不能因 recall 空结果跳过已有约束。不盲目遍历其他项目，路径缺失时如实说明。
 
-每次判断交付物能否拆成独立任务：两项以上可并行且有独占产物/写入范围时，在宿主允许和任务授权范围内主动委派，不要求用户重复指定 agent 名称。简单修改或强依赖任务保持单 agent，说明理由即可。委派必须实际调用原生工具；计划、角色列表或脚本模拟都不算多 agent 执行。若当前宿主要求用户明确授权委派，则遵循该要求，不以本条绕过。
+依次判断：宿主与任务授权是否允许原生委派；是否有至少两条可独立推进的工作线（主 Agent 可负责其中一条）；写入与产物是否能隔离；节省的执行时间是否值得交接与验收成本。全部满足时按需委派。简单、强依赖或写入重叠时先顺序执行或拆出独占范围。宿主要求明确授权时须遵守。实际委派按协作协议记录 planned、spawned、returned、accepted 或 closed，原生调用成功后才登记宿主返回的 Agent ID。
 
 此流程仅在 Skill 被宿主发现并加载后有效。安装目录、UI 元数据或提示词不能保证每次任务自动加载；项目 AGENTS.md 的记忆入口能提高接续可靠性，但不会创建后台钩子。报告测试时分别列出入口发现、记忆实际读取、原生委派实际发生，以及尚未验证的宿主自动选择。
 

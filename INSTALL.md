@@ -1,4 +1,4 @@
-# 安装与迁移 · v2.5
+# 安装与迁移 · v2.8
 
 本包提供按工种协作与本地项目记忆。推荐 Node.js 18+，无 npm 依赖；旧 Python 3.9+ 初始化器仍保留，但新增归档等功能使用 Node 脚本。
 
@@ -58,3 +58,16 @@ feedback 记录有原文依据的评价，不自动更改事实或排名；task-
 ## v2.5 完整性与恢复
 
 新增feedback-resolve、review-skip、task-bind、task-verify、task-health、memory-health，doctor聚合各层检查。recall会隔离损坏记录并返回warnings。原始数据与旧版pin保留兼容，不自动迁移或删除异常文件。用新目录恢复备份再体检，不直接覆盖尚未检查的历史。详见references/integrity-v2.5.md。
+
+
+## v2.6 项目接续与交接
+
+新增接续简报、变更影响检查、记忆来源追溯、检索评估和可移植交接包。用法与测试见 [v2.6 接续与交接](references/continuity-v2.6.md)。
+
+## v2.7 多 Agent 协作
+
+统一授权、任务独立性、写入隔离和协作收益的判断顺序。新增 delegation-record 与 delegation-status，记录计划、原生下发、回传、验收或关闭，并检查写入范围及交付修订。详见[协作协议](references/delegation.md)。
+
+## v2.8 日常接续与精简输出
+
+日常用 resume（默认 1200 字符）获取接续简报，随后核对必要原文。recall 默认显示反馈计数及最多三条警告样本，warningCount 保留总数。delegation-status 默认返回阶段、修订和事件数。两条命令都支持 --details 按需展开历史。既有调用若读取 feedback.processing、feedback.recent 或 events，需显式使用 --details。

@@ -63,3 +63,14 @@ test('batch preflight rejects unknown relations and never writes earlier valid c
   assert.throws(()=>remember(project,[card('a',{supersedes:['b']}),card('b',{supersedes:['a']})]),/cycle/);
   assert.throws(()=>remember(project,[card('old'),card('idea',{status:'proposed',supersedes:['old']})]),/confirmed replacements/);
 }));
+test('lost or changed replacement evidence cannot silently hide an older requirement',()=>fixture(project=>{
+  fs.writeFileSync(path.join(project,'correction.txt'),'用户：屋顶改为蓝色');
+  remember(project,[card('prior'),card('correction',{title:'屋顶色彩纠正',quote:'屋顶改为蓝色',source:{path:'correction.txt',startLine:1,endLine:1},supersedes:['prior']})]);
+  const recall=()=>run('recall',{project,query:'屋顶','current-only':true}).hits.find(hit=>hit.id==='prior');
+  assert.equal(recall(),undefined);
+  fs.writeFileSync(path.join(project,'correction.txt'),'原文已改变');
+  assert.equal(recall().effectiveStatus,'needs-review');
+  assert.deepEqual(recall().replacementNeedsReview,['correction']);
+  fs.unlinkSync(path.join(project,'correction.txt'));
+  assert.equal(recall().effectiveStatus,'needs-review');
+}));

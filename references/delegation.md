@@ -40,3 +40,22 @@
 宿主支持时关闭完成的临时 worker；关闭不抹除回传上下文，也不删除成果。无关闭工具时停止给它新工作。主 agent 维护规范记忆，worker 只写独占任务目录。主对话简述角色和成果，不逐条播报内部消息。
 
 能力参考（2026-11-05核对）：[官方 Subagents 文档](https://learn.chatgpt.com/docs/agent-configuration/subagents)、[官方 Build skills 文档](https://learn.chatgpt.com/docs/build-skills)。实际可用工具与当前宿主约束优先，不将 API 功能假定为桌面端已开放功能。
+
+## 可追溯的委派（v2.7）
+
+主 Agent 顺序写入记录。先 pin，再用以下入口检查和记录：
+
+    node scripts/memory.mjs delegation-record --project <项目> --task <任务ID> --input <事件JSON>
+    node scripts/memory.mjs delegation-status --project <项目> --task <任务ID>
+
+每条事件都有 stage 和 revision。修订必须与 pin 一致。
+
+| 阶段 | 附加字段与前提 |
+| --- | --- |
+| planned | role、reason、acceptance、writePaths、dependencies。路径使用项目相对路径与正斜杠，拒绝与仍活动的已登记分支重叠。 |
+| spawned | agent 为原生工具返回的标识。dispatch 默认 spawn，复用已有 Worker 时在成功下发后填写 follow-up。 |
+| returned | agent 必须与下发记录一致，result 简述实际交付。 |
+| accepted | 先核对内容并 task-bind，再提供 review。CLI 检查 task-verify 和产物是否在计划范围内。 |
+| closed | 用 reason 说明未执行、取消、阻塞或被新修订替代。保留历史文件。 |
+
+状态事件保存在任务目录的 delegation 子目录。日常只读 delegation-status 返回的阶段、修订和事件数，复核时才加 --details。记录由协调者写入，CLI 无法独立证明宿主调用，也不能阻止 Worker 实际写入范围之外的文件。共享工作区由一名协调者顺序登记，重叠检查不充当并发锁。收到变更后用 impact 查直接引用，核对间接依赖，先 pin 新任务再派发，过期成果拒收。

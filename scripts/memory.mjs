@@ -6,6 +6,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { cueCommand } from './recall.mjs';
+import { continuity, continuityCommands } from './continuity.mjs';
+import { delegation } from './delegation.mjs';
 
 const start = '<!-- project-continuity:start -->';
 const end = '<!-- project-continuity:end -->';
@@ -35,6 +37,7 @@ function walk(dir) {
 export function run(command, opts) {
   const root = fs.realpathSync(path.resolve(required(opts,'project')));
   if (!fs.statSync(root).isDirectory()) throw Error('Project must be a directory');
+  if (continuityCommands.includes(command)) return continuity(command, root, opts, run);
   const memory = safe(root,path.join(root,'.project-memory'));
   const agents = safe(root,path.join(root,'AGENTS.md'));
   if (command === 'init') {
@@ -73,6 +76,7 @@ export function run(command, opts) {
     return {project:root,health,ok:findings.every(f=>f.state==='ok')&&cueHealth?.ok===true&&Object.values(health).every(h=>h.ok===true),findings,cueHealth,repairPreview:['init only creates missing templates; it never upgrades existing INDEX or rules.','For needs-update entries, read existing rules, prepare a minimal diff, preserve user content and authorization; do not auto-replace files.'],hostAutoLoad:'not-tested'};
   }
   if (!fs.existsSync(memory)||!fs.statSync(memory).isDirectory()) throw Error('Initialize memory first');
+  if (['delegation-record','delegation-status'].includes(command)) return delegation(command, root, opts, run);
   if (['remember','recall','cue-verify','coverage','feedback','memory-health','review-skip','feedback-resolve'].includes(command)) return cueCommand(command,root,opts);
   if(['task-pin','task-check','task-bind','task-verify','task-health'].includes(command))return taskCommand(command,root,opts);
   if (command === 'archive') {
@@ -162,7 +166,7 @@ export function run(command, opts) {
     }
     return {path:resolved,files:walk(resolved).length,snapshotVerified:true};
   }
-  throw Error('Commands: init, doctor, coverage, remember, recall, cue-verify, feedback, feedback-resolve, review-skip, memory-health, task-pin, task-check, task-bind, task-verify, task-health, archive, search, verify, backup');
+  throw Error('Commands: init, doctor, coverage, remember, recall, cue-verify, feedback, feedback-resolve, review-skip, memory-health, task-pin, task-check, task-bind, task-verify, task-health, delegation-record, delegation-status, archive, search, verify, backup, ' + continuityCommands.join(', '));
 }
 function required(opts,key) { if(typeof opts[key]!=='string' || !opts[key].trim()) throw Error(`Missing --${key}`); return opts[key]; }
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
@@ -172,7 +176,7 @@ if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta
       if(!args[i].startsWith('--')) throw Error('Expected --option');
       const key=args[i].slice(2);
       if(Object.hasOwn(opts,key)) throw Error(`Duplicate option: ${key}`);
-      opts[key]=['dry-run','include-superseded','current-only'].includes(key) ? true : args[++i];
+      opts[key]=['dry-run','include-superseded','current-only','details'].includes(key) ? true : args[++i];
     }
     const result=run(command,opts);
     console.log(JSON.stringify(result,null,2));
