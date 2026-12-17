@@ -42,6 +42,20 @@ verify 校验元数据及 payload，不能证明同盘文件未遭恶意篡改�
 
 备份前暂停 worker 和其他写入；脚本比较复制前后的文件清单、源及副本哈希，发现变化即报失败。它不提供文件系统事务锁，不能取代静止状态下的快照。
 
+### v2.9 快照复核与恢复
+
+```text
+node <skill>/scripts/memory.mjs backup --project <项目> --output <新备份目录>
+node <skill>/scripts/memory.mjs backup-verify --project <备份目录>
+node <skill>/scripts/memory.mjs restore --project <备份目录> --output <新恢复目录> --dry-run
+node <skill>/scripts/memory.mjs restore --project <备份目录> --output <新恢复目录>
+node <skill>/scripts/memory.mjs doctor --project <新恢复目录>
+```
+
+备份成功后另存返回的 manifestSha256，复核时与原值比较。backup-manifest.json 记录各文件 SHA-256，可发现新增、缺失、内容变化。清单与文件同时被替换时，仅靠目录自身无法证明真实性。保持备份只读，不要往其中添加外部素材。无清单的旧备份需要手动检查。
+
+恢复目标须位于备份之外，父目录已存在，目标目录不存在。恢复仅复制 .project-memory 和原有 AGENTS.md，不覆盖在用项目。中途失败保留现场，换新路径重试。snapshotVerified 表示文件复制一致，doctorOk 另报项目体检。外部原文、素材或交付文件需另行恢复到原相对路径后再运行 doctor。
+
 search 为避免巨型文件占满内存，跳过超过16 MiB的单文件并返回 skipped；对这些文件用 rg 定位或专用读取器，不可把无命中视为没有记录。
 
 ## 特征索引（优先入口）

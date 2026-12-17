@@ -43,6 +43,13 @@
 
 ## 可追溯的委派（v2.7）
 
+### v2.9 的下发前检查
+
+1. task-pin 后用 delegation-record 登记 planned。dependencies 填上游任务 ID，独立任务用空数组。可以提前计划，不能形成循环。写入范围不可覆盖自身固定输入、上游写域、项目规则、规范记忆或任务元数据。可用独占的 `.project-memory/tasks/<任务ID>/out`。
+2. **调用原生工具之前**运行 `node scripts/memory.mjs delegation-check --project <项目> --task <任务ID>`。检查 ok 为真且 state 为 planned，方可下发。blockers 会标明缺失、未验收或已变更的上游及间接依赖。依赖的实际输入文件也应纳入本任务 pin。
+3. 工具成功后记录 spawned，脚本此时与 accepted 前均复核依赖。如果下发后条件改变，停止相关工作，记录真实情况和关闭原因，另建新修订。delegation-check 只反映检查时刻的文件和登记情况，不能调用、监控或取消宿主进程。
+4. doctor 包含 delegation-health，核对事件顺序、修订、执行者、验收清单和已验收任务的依赖。历史异常需回查记录，不能将完整性通过视为已完成内容验收。
+
 主 Agent 顺序写入记录。先 pin，再用以下入口检查和记录：
 
     node scripts/memory.mjs delegation-record --project <项目> --task <任务ID> --input <事件JSON>

@@ -54,27 +54,59 @@ export function continuity(command, root, opts, run) {
     const budget = Number(opts.budget ?? 1200);
     if (!Number.isInteger(budget) || budget < 300 || budget > 20000) throw Error('Budget must be 300..20000 characters');
     const sections = [];
-    let recalled = invoke('recall', {query, limit:5});
+    let recalled = invoke('recall', {query, limit:5, follow:true,semantic:opts.semantic,threshold:opts.threshold});
+    const semanticMode=opts.semantic?recalled.mode:undefined;
     if (!recalled.hits.length) {
       const words = [...new Intl.Segmenter('zh', {granularity:'word'}).segment(query)]
         .filter(part=>part.isWordLike && part.segment.length>=2)
         .map(part=>part.segment);
-      if (words.length && words.join(' ')!==query) recalled = invoke('recall',{query:words.slice(0,20).join(' '),limit:5});
+      if (words.length && words.join(' ')!==query) {
+        const segmented=invoke('recall',{query:words.slice(0,20).join(' '),limit:5,follow:true});
+        if(segmented.hits.length) recalled={...segmented,warningCount:Math.max(recalled.warningCount,segmented.warningCount)};
+      }
     }
-    const add = (label, body) => sections.push(label + '\n' + body);
-    add('接续任务', query);
-    if (recalled.warningCount) add('检索异常', '共 '+recalled.warningCount+' 条。需要时用 recall --details 检查。');
-    add('相关记忆与待复核项', recalled.hits.map(h => {
+    const clipped=[];
+    function add(label, body, max) {
+      if(body.length>max) {
+        clipped.push(label);
+        body=body.slice(0,max-1).replace(/[\uD800-\uDBFF]$/,'')+'…';
+      }
+      sections.push(label+'\n'+body);
+    }
+    add('接续任务',query,Math.floor(budget*0.1));
+    if(recalled.warningCount) sections.push('检索异常 '+recalled.warningCount+' 条，需复核');
+    const remaining=budget-sections.join('\n\n').length-50;
+    const cardBudget=Math.floor(remaining*0.46);
+    const entries=recalled.hits.map(h => {
       const conflicts = [...h.replacedBy, ...h.replacementNeedsReview];
-      return [h.id, h.effectiveStatus, h.sourceState, h.source.path + ':' + h.source.startLine + '-' + h.source.endLine, h.summary, conflicts.length ? '替代关系: ' + conflicts.join(', ') : ''].filter(Boolean).join(' | ');
-    }).join('\n').slice(0,Math.floor(budget / 3)) || '无卡片命中。换用特征词或 search 查原文。');
-    for (const [file,label] of [['requirements.md','有效要求（节选）'],['current.md','当前进展与下一步（节选）']]) {
-      try { add(label + ' · ' + memory + '/' + file, read(root, memory + '/' + file).toString('utf8').slice(0, Math.floor(budget / 4))); }
-      catch(e) { add(label,'读取失败: ' + e.message); }
+      const source=h.source.path + ':' + h.source.startLine + '-' + h.source.endLine;
+      const header=[h.effectiveStatus,h.sourceState,h.id,h.matchedVia?'经 '+h.matchedVia:'',h.matchType==='semantic'?'语义候选':''].filter(Boolean);
+      if(header.join(' | ').length+source.length+30>cardBudget) {
+        if(!clipped.includes('原文定位')) clipped.push('原文定位');
+        return [...header,h.summary].join(' | ');
+      }
+      return [...header,source,conflicts.length ? '替代关系 '+conflicts.join(', ') : '',h.summary].filter(Boolean).join(' | ');
+    });
+    if(recalled.totalMatches>entries.length) clipped.push('候选数量');
+    add('相关记忆',entries.join('\n')||'无卡片命中，换特征词或 search 查原文。',cardBudget);
+    for (const [file,label] of [['requirements.md','有效要求'],['current.md','当前进展与下一步']]) {
+      const max=Math.floor(remaining*0.27);
+      try {
+        let body=read(root, memory + '/' + file).toString('utf8').trim();
+        if(file==='current.md'&&body.length>max) {
+          const heading=/^#{1,4}\s*[^\r\n]*(?:下一步|next steps?)[^\r\n]*$/im.exec(body);
+          if(heading&&heading.index>0) {
+            const next=body.slice(heading.index+heading[0].length).trimStart().split(/^#{1,4}\s/m)[0].trim();
+            if(next) body='下一步 '+next+'\n'+body.slice(0,heading.index).trimEnd();
+            if(next&&!clipped.includes(label)&&body.length<=max) clipped.push(label);
+          }
+        }
+        add(label,body,max);
+      }
+      catch(e) { add(label,'读取失败 '+e.message,max); }
     }
-    add('接续动作','核对最新需求和候选来源，再继续用户指定任务。');
-    const brief = sections.join('\n\n');
-    return {brief:brief.length > budget ? brief.slice(0,budget-12) + '\n[简报已截断]' : brief, budget, truncated:brief.length > budget};
+    sections.push('请核对最新需求与原文。');
+    return {brief:sections.join('\n\n'),budget,truncated:clipped.length>0,clipped,...(semanticMode?{mode:semanticMode}:{})};
   }
   if (command === 'impact') {
     const source = relative(root, opts.source);
@@ -135,7 +167,7 @@ export function continuity(command, root, opts, run) {
       if (![expected,forbidden].every(xs=>Array.isArray(xs)&&xs.every(s=>typeof s==='string'&&s.trim()))) throw Error('Expected card ID arrays');
       if (test.first!==undefined) required(test.first,'first card ID');
       if (!expected.length && !forbidden.length && test.noHits!==true && !test.first) throw Error('Case needs an expectation: ' + name);
-      const recall = invoke('recall',{query:required(test.query,'query'),limit:test.limit??5,'current-only':test.currentOnly===true});
+      const recall = invoke('recall',{query:required(test.query,'query'),limit:test.limit??5,'current-only':test.currentOnly===true,follow:test.follow===true,semantic:test.semantic??opts.semantic,threshold:test.threshold??opts.threshold});
       const actual = recall.hits.map(h=>h.id);
       const missing = expected.filter(id=>!actual.includes(id));
       const unexpected = forbidden.filter(id=>actual.includes(id));

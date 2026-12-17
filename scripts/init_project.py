@@ -6,8 +6,8 @@ START = '<!-- project-continuity:start -->'
 END = '<!-- project-continuity:end -->'
 BLOCK = '''<!-- project-continuity:start -->
 ## Project continuity
-For ongoing project work, read `.project-memory/INDEX.md` and recall relevant
-feature cards first, verify source passages, then read `current.md` and relevant
+For ongoing project work, read `.project-memory/INDEX.md` and use resume or
+recall --follow for cue cards, verify source passages, then read `current.md` and relevant
 requirements, decisions and preferences when execution state is needed. Verify recorded
 state against current files. Record confirmed requirements/corrections promptly,
 and update the checkpoint at meaningful milestones or handoffs. Keep evidence

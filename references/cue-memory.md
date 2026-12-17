@@ -1,6 +1,6 @@
 # 特征唤回：线索优先，原文作证
 
-这是一种可解释的本地联想索引，不是神经记忆模拟，也不是 embedding 向量数据库。Agent 从已见原文提取语义特征，脚本按词和别名匹配排序；不会自动理解未标注的任意近义表达，不新增网络调用。
+Agent 从已见原文提取特征，默认按词和别名匹配排序。需要模糊联想时，可加 --semantic 启用[本地向量检索](semantic.md)，不新增网络调用。
 
 ## 存储粒度与优先级
 
@@ -49,7 +49,7 @@ node <skill>/scripts/memory.mjs cue-verify --project <project>
 
 remember 仅入库 Agent 已提取的卡，不自动从原文执行 NLP 提取。每次最多100卡，先校验整批再逐文件独占写入；意外中断可留下部分成功卡，检查返回及 cues/ 后重试缺失项；等价重复会跳过，不重复覆盖。
 
-查询先由主 agent 从用户自然语言提取2–5个辨识词，以空格或逗号分隔；必要时扩展有依据的同义词。脚本做 Unicode 规范化、不区分英文大小写的子串匹配，多线索共同命中加权；cues/aliases 权重高于 entities、context 和 summary。它不自动中文分词、不做向量相似度或任意语义理解。候选排序不随记忆年龄衰减，旧记忆仍可排前。
+主 Agent 先从用户自然语言提取 2–5 个辨识词，以空格或逗号分隔。普通 recall 做 Unicode 规范化、不区分英文大小写的子串匹配，多线索共同命中加权，cues/aliases 权重高于 entities、context 和 summary。resume 在无命中时还会尝试分词。只有启用 --semantic 才计算向量相似度。排序不随年龄衰减，旧记忆仍可排前。
 
 默认最多5候选、最高20，返回简短摘要、命中原因、来源位置和 sourceState，不返回整份原文。unchanged 仅表示该片段哈希未变，不等于事实仍有效或已获当前授权。changed/unavailable 需先核对证据，不能直接采纳。默认保留 superseded 卡，以便旧线索找回旧讨论；返回 effectiveStatus、supersedes 和 replacedBy 区分原始状态与替代关系。仅查询当前要求时加 `--current-only`；执行前仍须核对 requirements 与替代卡的原文，过滤不是事实判定。`--include-superseded` 可显式覆盖过滤。related 只回传 ID，不自动递归展开；需要时再按该卡特征检索，避免上下文扩散。
 
@@ -64,3 +64,9 @@ INDEX 只保持入口和少量主题导航，不复制全部卡片。脚本在�
 ID 使用小写英文字母/数字开头，只含小写字母、数字、短横线或下划线（最多80字符），避免跨平台大小写冲突。只有 status=confirmed 的明确替代关系可以填写 supersedes；提案或疑问不能自动废弃旧要求。脚本拒绝替代关系成环。
 
 自 v2.5.1 起，只有已确认且来源片段哈希一致的替代卡才使旧卡退出当前检索。`replacementNeedsReview` 列出待复核的替代卡。旧卡重新显示仅提供核对线索，不代表旧要求恢复生效。
+
+## 通过旧名接续
+
+用 `recall --query "旧名" --follow` 沿唯一、已确认且引文和片段哈希可核对的替代链查到后续版本。多张旧卡指向同一结果时，先按目标去重再取前几项。matchedVia 指出线索来自哪张旧卡，matched 与分数来自该线索，source 指向返回卡的证据。用 trace 核对中间版本。
+
+分叉、循环或替代证据失效时停在争议节点，返回 needs-review 和警告。不要仅按排序选择一个分支。普通 recall 仍可查历史，--follow 与 --include-superseded 不可同时使用。脚本只沿已登记的 supersedes 关系查找，没登记过的改名需要另查原文。

@@ -1,0 +1,123 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {planner} from './planner.mjs';
+import {delegation} from './delegation.mjs';
+import {run} from './memory.mjs';
+
+test('plan works on a fresh project without creating project memory',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'pc-plan-fresh-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const input=path.join(root,'plan.json');
+  fs.writeFileSync(input,JSON.stringify({task:'新项目',streams:[line('ui'),line('qa')]}));
+  const result=run('plan',{project:root,input});
+  assert.equal(result.mode,'solo');
+  assert.deepEqual(fs.readdirSync(root),['plan.json']);
+});
+
+const line = (id,props={}) => ({id,role:id,writePaths:['out/'+id],effort:12,...props});
+function fixture(t) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(),'pc-plan-'));
+  t.after(() => fs.rmSync(temp,{recursive:true,force:true}));
+  const root = path.join(temp,'项目');
+  fs.mkdirSync(root);
+  const input = path.join(temp,'plan.json');
+  const run = (cmd,args) => {
+    assert.equal(cmd,'delegation-status');
+    return delegation(cmd,root,args,run);
+  };
+  function plan(streams,options={},details=false) {
+    fs.writeFileSync(input,'\uFEFF'+JSON.stringify({task:'展陈',authorized:true,hostSupportsAgents:true,
+      maxWorkers:3,streams,...options}));
+    return planner(root,{input,details},run);
+  }
+  return {plan,root};
+}
+
+test('planner: concurrency, batch barriers, peak slots and no project writes',t => {
+  const {plan,root} = fixture(t);
+  const streams = [line('art'),line('text'),line('audio'),line('qa',{dependencies:['art','text','audio']})];
+  const p = plan(streams);
+  assert.equal(p.totalAgents,3);
+  assert.deepEqual(p.batches,[{main:'art',workers:['text','audio'],duration:16},{main:'qa',workers:[],duration:12}]);
+  assert.deepEqual(p.cost,{serial:48,elapsed:28,handoff:4,effort:52,savedPct:41.7});
+  assert.equal(p.comparisons,undefined);
+  const single = plan(streams,{maxWorkers:1},true);
+  assert.equal(single.workers,1);
+  assert.equal(single.comparisons.length,2);
+  assert.equal(single.cost.elapsed,38);
+  assert.deepEqual(fs.readdirSync(root),[]);
+});
+
+test('planner: published example matches the cost comparison',t => {
+  const {plan} = fixture(t);
+  const doc = fs.readFileSync(new URL('../references/planner.md',import.meta.url),'utf8');
+  const example = JSON.parse(doc.split('```json')[1].split('```')[0]);
+  const result = plan(example.streams,example,true);
+  assert.deepEqual(result.comparisons.map(c => c.elapsed),[48,38,28]);
+  assert.equal(result.totalAgents,3);
+  assert.equal(result.cost.savedPct,41.7);
+});
+
+test('planner: missing permissions, single line, high overhead and thresholds',t => {
+  const {plan} = fixture(t);
+  for (const opts of [{authorized:undefined},{hostSupportsAgents:false},{maxWorkers:undefined},
+    {maxWorkers:0},{handoffCost:12},{minSavingsPct:50}]) {
+    assert.equal(plan([line('a'),line('b')],opts).mode,'solo');
+  }
+  assert.equal(plan([line('a')]).workers,0);
+  assert.equal(plan([line('a'),line('b',{effort:undefined,complexity:'small'})]).workers,0);
+  assert.equal(plan([line('a'),line('b',{effort:undefined,complexity:'large'})]).workers,1);
+});
+
+test('planner: serial chains, protected main and shared folders',t => {
+  const {plan} = fixture(t);
+  const chain = plan([line('b',{dependencies:['a']}),line('a')]);
+  assert.deepEqual(chain.batches.map(b => b.main),['a','b']);
+  assert.equal(chain.workers,0);
+  const a = line('a'), b = line('b',{writePaths:['OUT/A/test.md']});
+  assert.equal(plan([a,b]).workers,0);
+  const p = plan([a,b,line('ab')],{},true);
+  assert.deepEqual(p.conflicts,[['a','b']]);
+  assert.deepEqual(p.batches[0].workers,['ab']);
+  assert.equal(plan([a,line('owner',{mainOnly:true})]).batches[0].main,'owner');
+  assert.equal(plan([a,line('read',{writePaths:[]})]).batches[0].main,'read');
+});
+
+test('planner: reject malformed input, cycles and protected paths',t => {
+  const {plan} = fixture(t);
+  for (const streams of [[],[line('a'),line('a')],[line('a',{dependencies:['none']})],
+    [line('a',{dependencies:['b']}),line('b',{dependencies:['a']})],
+    [line('a',{effort:-2})],[line('a',{complexity:'medium'})],[line('a',{dependsOn:[]})]]) {
+    assert.throws(() => plan(streams));
+  }
+  for (const bad of ['../x','/x','C:/x','a\\b','.codex/config','.project-memory/tasks/b/out',
+      '.project-memory/tasks/a/delegation','AGENTS.md','x/../z','x/*','con']) {
+    assert.throws(() => plan([line('a',{writePaths:[bad]})]));
+  }
+  assert.throws(() => plan([line('a')],{authorized:'false'}));
+  assert.throws(() => plan([line('a')],{maxWorkers:1.2}));
+});
+
+test('planner: local delegation history blocks overlap and reused IDs, closed jobs free paths',t => {
+  const {plan,root} = fixture(t);
+  const dir = path.join(root,'.project-memory/tasks/old/delegation');
+  fs.mkdirSync(dir,{recursive:true});
+  const log = (file,values) => fs.writeFileSync(path.join(dir,file+'.json'),
+    JSON.stringify({task:'old',revision:'v3',stage:file,...values}));
+  log('../revision',{});
+  log('planned',{role:'a',reason:'b',acceptance:'c',dependencies:[],writePaths:['out/a']});
+  assert.equal(plan([line('a')]).mode,'blocked');
+  log('spawned',{agent:'test',dispatch:'spawn'});
+  assert.equal(plan([line('a')]).ok,false);
+  log('returned',{agent:'test',result:'sample'});
+  assert.equal(plan([line('a')]).workers,0);
+  assert.equal(plan([line('ab')]).ok,true);
+  log('closed',{reason:'finished'});
+  assert.equal(plan([line('a')]).ok,true);
+  assert.equal(plan([line('old')]).ok,false);
+  log('bad',{});
+  assert.throws(() => plan([line('a')]),/unexpected delegation/i);
+});

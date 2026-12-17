@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>项目记忆 · Project Continuity</title>
+<style>
+*{box-sizing:border-box}
+body{--ink:#182f31;--dim:#586f71;--line:#dae2e0;--teal:#05665f;margin:0 auto;max-width:1440px;padding:32px 5vw;background:#f4f6f3;color:var(--ink);font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+header,.tools,.pair,.bar,.chips{display:flex;align-items:center;gap:10px}
+header,.pair{justify-content:space-between}
+.logo{font:bold 12px monospace;letter-spacing:1.3px;color:var(--teal)}
+.logo svg{vertical-align:middle;margin-right:10px}
+h1{font-size:30px;margin:15px 0 18px;letter-spacing:1px}
+h2{font-size:21px;margin:4px 0}
+p{margin:7px 0}
+small,.muted,time{color:var(--dim);font-size:12px}
+time,code{font-family:Consolas,monospace}
+button,select,input{font:inherit;color:inherit;background:white;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px 13px}
+button,select{cursor:pointer}
+button{text-align:left;transition:background .15s}
+button:hover{background:#e7f4ef;border-color:#77b4a7}
+:focus-visible{outline:3px solid #c77121;outline-offset:-3px}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+nav button{padding:17px 20px;position:relative;overflow:hidden}
+nav strong{display:block;font:600 29px/1.45 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+nav button[aria-pressed=true]{background:#103f3c;color:#fff;border-color:#103f3c}
+nav svg{position:absolute;right:18px;bottom:18px;opacity:.7;width:32px}
+.tools{margin:22px 0 13px}
+input{width:min(380px,50%);flex:1}
+main{background:white;display:grid;grid-template-columns:31% minmax(0,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+aside{min-width:0;border-right:1px solid var(--line);max-height:675px;overflow:auto}
+.row{border:0;border-bottom:1px solid var(--line);border-radius:0;display:block;width:100%;padding:15px 20px}
+.row[aria-pressed=true]{background:#eaf5ef;box-shadow:inset 4px 0 var(--teal)}
+.row b{display:block;margin-bottom:6px}
+.timeline .row{position:relative;padding-left:36px}
+.timeline .row:before{content:"";position:absolute;top:0;bottom:0;width:1px;background:#b5ccc5;left:18px}
+.timeline .row:after{content:"";position:absolute;top:21px;left:14px;border:2px solid var(--teal);background:white;border-radius:50%;width:5px;height:5px}
+article{padding:25px 30px;min-width:0}
+.tag{background:#edf1f3;border-radius:5px;font-size:12px;display:inline-block;padding:2px 8px;white-space:nowrap;color:#465e6d}
+.confirmed,.accepted,.done{background:#dcf2ea;color:#05665f}
+.proposed,.spawned,.planned{background:#e7eefc;color:#315a94}
+.review,.error,.pending,.returned,.unverified,.warn{background:#fff0da;color:#924413}
+.warn{padding:10px 14px;border-radius:8px}
+.chips{flex-wrap:wrap;margin:10px 0}
+.chips button{font-size:13px}
+.net{margin:18px 0;background:radial-gradient(#d6e4e0 1px,transparent 1px) 0 0/15px 15px,#f6faf8;display:grid;grid-template-columns:40% 19% 41%;border:1px solid #e3ece7;border-radius:10px;align-items:center;padding:18px 3%;min-height:220px}
+.hub,.leaf{padding:10px;border:1px solid var(--line);background:white;border-radius:8px;font-weight:600;width:100%}
+.hub{background:#12574f;color:white;border:0;text-align:center;padding:15px 8px}
+.hub small,.leaf small{display:block;font-weight:400}
+.hub small{color:#c5ebe3}
+.leaf{display:block;line-height:1.4;margin:7px 0}
+.leaf small{color:#12685c}
+.net svg{width:100%;height:100%;min-height:100px}
+.bar{margin:18px 0 10px;gap:0;overflow:hidden;border-radius:8px;height:15px;background:#edf1ef}
+.bar i{height:100%}
+section{border-top:1px solid var(--line);padding:13px 0;margin-top:17px}
+.empty{text-align:center;color:var(--dim);padding:65px 10px}
+footer{margin:14px 0;font-size:12px;color:var(--dim)}
+@media(max-width:780px){
+body{padding:20px 4vw}header{display:block}nav{grid-template-columns:repeat(2,1fr);gap:6px}nav button{padding:10px 13px}nav strong{font-size:23px}nav svg{width:24px;right:12px;bottom:11px}
+main{display:block}aside{max-height:184px;border-right:none;border-bottom:1px solid var(--line)}
+article{padding:16px}.row{padding:9px 15px}.tools{flex-wrap:wrap;gap:6px}.tools input{flex:1 0 100%}.net{font-size:13px}.pair{flex-wrap:wrap}
+}
+</style></head>
+<body>
+<header><div class="logo"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2.8"><path d="M2 9L15 2L28 9L15 16Z M2 15L15 22L28 15 M2 21L15 28L28 21"/></svg>PROJECT CONTINUITY</div><small id="stamp"></small></header>
+<h1>项目记忆</h1>
+<nav aria-label="视图"></nav>
+<div id="warnings"></div>
+<div class="tools"><input type="search" aria-label="搜索当前视图"><select aria-label="筛选状态"></select><button id="reset">重置</button><small id="count" aria-live="polite"></small></div>
+<main><aside aria-label="匹配列表"></aside><article aria-live="polite"></article></main>
+<footer>本地只读快照 · 页面不会自动更新。请在项目中核对原始证据与当前要求。</footer>
+<noscript>请在允许本地 JavaScript 的浏览器中打开。</noscript>
+<script type="application/json" id="snapshot">@@SNAPSHOT@@</script>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), D=JSON.parse($('#snapshot').textContent);
+const names={confirmed:'已确认',superseded:'已替代',proposed:'提议',unverified:'未核实',review:'待复核',pending:'待处理',error:'读取异常',done:'已处理',empty:'无非空行',planned:'已计划',spawned:'已下发',returned:'待验收',accepted:'已验收',closed:'已关闭',unrecorded:'未登记'};
+const date=d=>d?new Date(d).toLocaleString('sv-SE').slice(0,16):'时间未知';
+const cards=new Map(D.cards.map(c=>[c.id,c]));
+const adjacency=new Map(D.cards.map(c=>[c.id,new Map()]));
+for(const c of D.cards){
+  for(const id of c.related){
+    adjacency.get(c.id).set(id,'相关');
+    adjacency.get(id)?.set(c.id,'相关');
+  }
+}
+for(const c of D.cards) for(const id of c.supersedes){
+  adjacency.get(c.id).set(id,'旧版');
+  adjacency.get(id)?.set(c.id,'新版');
+}
+const totals={covered:0,skipped:0,pending:0,total:0};
+for(const a of D.archives)for(const k in totals) totals[k]+=a[k]||0;
+const pct=a=>a.total?Number((100*a.covered/a.total).toFixed(1))+'%':'—';
+const sets=[D.cards,D.cards.filter(c=>c.supersedes.length),D.archives,D.tasks];
+const titles=['记忆关联','修订时间线','归档行覆盖率','任务委派'];
+const counts=sets.map((set,i)=>i===2?pct(totals):set.length);
+const paths=['M4 8l15 6-12 8z M4 8a2 2 0 1 0 .1 0M19 14a2 2 0 1 0 .1 0M7 22a2 2 0 1 0 .1 0','M5 2v20M10 4h12M10 12h8M10 20h12','M3 3v18h19M8 17v-5M13 17V5M18 17V9','M2 7l3 3 5-6M13 7h10M2 17l3 3 5-6M13 17h10'];
+const list=$('aside'), detail=$('article'), search=$('input'), flag=$('select');
+let view=0,selection;
+function add(parent,tag,text,cls){
+  const el=document.createElement(tag);
+  if(text!=null) el.textContent=text;
+  if(cls) el.className=cls;
+  parent.append(el);
+  return el;
+}
+function btn(parent,text,fn,cls){
+  const b=add(parent,'button',text,cls);b.onclick=fn;return b;
+}
+const tag=(parent,status)=>add(parent,'span',names[status], 'tag '+status);
+$('#stamp').textContent='离线快照  /  '+date(D.created)+'  ·  '+(D.details?'含摘要与来源':'精简模式');
+if(D.warnings.length) add($('#warnings'),'p','部分记录需要复核，统计可能不完整。请运行 doctor 并检查 '+D.warnings.join('、'),'warn');
+const tabs=titles.map((title,i)=>{
+  const b=btn($('nav'),title,()=>switchView(i));
+  add(b,'strong',counts[i]);
+  b.insertAdjacentHTML('beforeend','<svg aria-hidden="true" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[i]+'"/></svg>');
+  return b;
+});
+function switchView(i,id){
+  view=i;selection=id;search.value='';flag.replaceChildren();
+  tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+  search.placeholder=['搜索标题、编号或摘要','搜索新版或旧版编号','搜索归档编号或来源','搜索任务或上游编号'][i];
+  flag.add(new Option('全部状态',''));
+  for(const status of new Set(sets[i].map(r=>r.status))) flag.add(new Option(names[status],status));
+  list.className=i===1?'timeline':'';
+  render();list.scrollTop=0;
+  if(id){const b=list.querySelector('[aria-pressed=true]');if(b)list.scrollTop=b.offsetTop-list.firstElementChild.offsetTop;}
+}
+function render(){
+  const q=search.value.trim().toLowerCase();
+  const rows=sets[view].filter(r=>(!flag.value||r.status===flag.value)&&
+    [r.id,r.title,r.source,r.summary,...(r.supersedes||[]),...(r.dependencies||[])].filter(Boolean).join(' ').toLowerCase().includes(q));
+  $('#count').textContent=rows.length+' / '+sets[view].length+' 条';
+  const current=rows.find(r=>r.id===selection)||rows[0];selection=current?.id;
+  list.replaceChildren();
+  for(const r of rows){
+    const b=btn(list,null,()=>{
+      selection=r.id;
+      list.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
+      b.setAttribute('aria-pressed','true');show(r);
+    },'row');
+    b.setAttribute('aria-pressed',r===current);
+    if(view===1)add(b,'time',date(r.created));
+    add(b,'b',r.title||r.id);
+    const pair=add(b,'div',null,'pair');tag(pair,r.status);
+    add(pair,'small',view===2?pct(r):view===3?(r.issue?'校验异常':r.blocked?'有阻碍':r.events.length+' 次登记'):r.id);
+  }
+  show(current);
+}
+function chart(a){
+  const bar=add(detail,'div',null,'bar'),labels=add(detail,'div',null,'chips');
+  for(const [k,t,c] of [['covered','已建卡','#12786b'],['skipped','审阅跳过','#708299'],['pending','待处理','#da8726']]){
+    const n=add(bar,'i');n.style.width=(a.total?a[k]/a.total*100:0)+'%';n.style.background=c;
+    add(labels,'span',t+' '+a[k],'tag').style.borderLeft='4px solid '+c;
+  }
+}
+function show(r){
+  detail.replaceChildren();
+  if(view===2){
+    add(detail,'b','可统计归档 · '+totals.total+' 个非空行');chart(totals);
+    add(detail,'small','覆盖率按已建卡行数 ÷ 非空行数计算。审阅跳过单列，行覆盖不能证明语义完整。');
+    add(detail,'section');
+  }
+  if(!r){
+    add(detail,'div',sets[view].length?'没有匹配记录，请重置筛选。':['还没有记忆卡片','尚无替代旧卡的修订','尚未归档','尚无任务记录'][view],'empty');return;
+  }
+  const pair=add(detail,'div',null,'pair');tag(pair,r.status);
+  add(pair,'time',view<2?date(r.created):view===2?'行覆盖率  '+pct(r):r.pinned?'已固定修订':'未固定修订');
+  add(detail,'h2',r.title||r.id);
+  if(r.title)add(detail,'code',r.id,'muted');
+  if(r.summary)add(detail,'p',r.summary);
+  if(r.source)add(detail,'p',r.source,'muted');
+  if(view===0) network(r);
+  if(view===1){
+    add(detail,'section','本次修订替代的旧卡');
+    for(const id of r.supersedes){
+      const old=cards.get(id);
+      if(!old){add(detail,'p',id+' · 缺失','warn');continue;}
+      const p=add(detail,'p');tag(p,old.status);add(p,'time','  '+date(old.created));
+      btn(detail,old.title+' · '+id,()=>switchView(0,id));
+      if(old.summary)add(detail,'p',old.summary);
+    }
+    add(detail,'section');btn(detail,'查看新版关联 →',()=>switchView(0,r.id));
+  }
+  if(view===2&&r.status!=='error'){
+    chart(r);
+    if(r.stale)add(detail,'p','失效引用 '+r.stale+' 条','warn');
+    add(detail,'section',r.pending?'待处理行段 · '+r.pending+' 行':'无待处理行段');
+    const ranges=add(detail,'div',null,'chips');
+    for(const [s,e] of r.ranges)add(ranges,'span',s===e?'L'+s:'L'+s+'–'+e,'tag');
+  }
+  if(view===3){
+    if(r.issue)add(detail,'p','修订或交付校验失败','warn');
+    if(r.blocked)add(detail,'p','委派检查发现 '+r.blocked+' 个阻碍','warn');
+    add(detail,'section','委派记录 · '+r.events.length);
+    for(const e of r.events){
+      const p=add(detail,'p',null,'pair');tag(p,e.stage);add(p,'time',date(e.date));
+    }
+    add(detail,'section','上游任务 · '+r.dependencies.length);
+    const deps=add(detail,'div',null,'chips');
+    for(const id of r.dependencies){
+      if(D.tasks.some(t=>t.id===id))btn(deps,id,()=>switchView(3,id));
+      else add(deps,'span',id+' · 未登记','tag');
+    }
+  }
+}
+function network(r){
+  const links=[...adjacency.get(r.id)];
+  add(detail,'p','直接关联 · '+links.length+' 条','muted');
+  if(!links.length){add(detail,'section','这张卡片未登记相关或替代关系。','muted');return;}
+  const graph=add(detail,'div',null,'net');
+  const hub=add(graph,'div',r.title,'hub');add(hub,'small','当前卡片');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  graph.append(svg);
+  const leaves=add(graph,'div');
+  for(const [id,kind] of links){
+    const card=cards.get(id);
+    const leaf=card?btn(leaves,null,()=>switchView(0,id),'leaf'):add(leaves,'div',null,'leaf');
+    add(leaf,'small',kind+(card?'':' · 缺失'));add(leaf,'span',card?.title||id);
+  }
+  function draw(){
+    if(!svg.isConnected)return;
+    const box=svg.getBoundingClientRect(),w=box.width,h=box.height;
+    svg.replaceChildren();
+    for(const leaf of leaves.children){
+      const bounds=leaf.getBoundingClientRect(),y=bounds.top+bounds.height/2-box.top;
+      const line=document.createElementNS(svg.namespaceURI,'path');
+      line.setAttribute('d','M0 '+h/2+' C'+w/2+' '+h/2+' '+w/2+' '+y+' '+w+' '+y);
+      line.setAttribute('stroke',leaf.firstChild.textContent==='相关'?'#8b9ea8':'#12806e');
+      line.setAttribute('fill','none');line.setAttribute('stroke-width','1.7');svg.append(line);
+    }
+  }
+  window.onresize=draw;requestAnimationFrame(draw);
+}
+search.oninput=flag.onchange=render;
+$('#reset').onclick=()=>switchView(view);
+const mostLinked=D.cards.reduce((best,c)=>!best||adjacency.get(c.id).size>adjacency.get(best.id).size?c:best,null);
+switchView(0,mostLinked?.id);
+</script>
+</body></html>

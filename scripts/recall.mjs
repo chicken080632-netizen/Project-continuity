@@ -1,5 +1,6 @@
 import {load,queryKey,extra} from './reliability.mjs';
-// Cue-based local retrieval, not embedding inference. Feature extraction is done
+import {similarities} from './semantic.mjs';
+// Cue-based local retrieval, optionally augmented by local embeddings. Feature extraction is done
 // by the agent from visible evidence; this module validates and stores cards.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,18 @@ function readText(file) {
   return new TextDecoder('utf-8',{fatal:true}).decode(fs.readFileSync(file));
 }
 function list(root,warnings=[]) { return load(root,'cues',warnings); }
+function checkCycles(cards) {
+  const graph=new Map(cards.map(c=>[c.id,c.supersedes]));
+  const visiting=new Set(),visited=new Set();
+  function visit(id) {
+    if(visiting.has(id)) throw Error('Supersedes cycle refused: '+id);
+    if(visited.has(id)) return;
+    visiting.add(id);
+    for(const parent of graph.get(id)??[]) visit(parent);
+    visiting.delete(id);visited.add(id);
+  }
+  for(const id of graph.keys()) visit(id);
+}
 function strings(value, field, required=false) {
   if (!Array.isArray(value) || value.length>40 || value.some(v=>typeof v!=='string'||!v.trim()||v.length>160) || (required&&!value.length)) throw Error(`Invalid ${field}`);
   return [...new Set(value.map(v=>v.trim()))];
@@ -110,16 +123,7 @@ export function cueCommand(command,root,opts) {
       known.set(key,c.id);return true;
     });
     const ids=new Set([...existing,...cards].map(c=>c.id));
-    const graph=new Map([...existing,...cards].map(c=>[c.id,c.supersedes]));
-    const visiting=new Set(),visited=new Set();
-    function visit(id) {
-      if(visiting.has(id)) throw Error('Supersedes cycle refused');
-      if(visited.has(id)) return;
-      visiting.add(id);
-      for(const parent of graph.get(id)??[]) visit(parent);
-      visiting.delete(id);visited.add(id);
-    }
-    for(const id of graph.keys()) visit(id);
+    checkCycles([...existing,...cards]);
     const dir=inside(root,'.project-memory/cues');
     for(const card of cards) {
       if(fs.existsSync(inside(root,`.project-memory/cues/${card.id}.json`))) throw Error(`Card already exists: ${card.id}; use a new id and supersedes`);
@@ -133,6 +137,7 @@ export function cueCommand(command,root,opts) {
   const warnings=[],cards=list(root,warnings);
   if(command==='cue-verify') {
     const failures=[...warnings];
+    try {checkCycles(cards);} catch(e) {failures.push({error:e.message});}
     for(const card of cards) {
       try {
         validate(root,card);
@@ -151,7 +156,10 @@ export function cueCommand(command,root,opts) {
   function stateOf(card) {
     if(!sourceStates.has(card.id)) {
       let state='unchanged';
-      try {if(evidence(root,card.source).sha256!==card.source.sha256) state='changed';}
+      try {
+        const ev=evidence(root,card.source);
+        if(ev.sha256!==card.source.sha256||!ev.text.includes(card.quote)) state='changed';
+      }
       catch {state='unavailable';}
       sourceStates.set(card.id,state);
     }
@@ -167,9 +175,14 @@ export function cueCommand(command,root,opts) {
       index.get(id).push(card.id);
     }
   }
+  if(opts.follow&&opts['include-superseded']) throw Error('Use --follow or --include-superseded separately');
+  const byId=new Map(cards.map(c=>[c.id,c]));
+  const threshold=Number(opts.threshold??0.32);
+  if(opts.semantic&&(!Number.isFinite(threshold)||threshold<0||threshold>1)) throw Error('threshold must be 0..1');
+  const vectors=opts.semantic?similarities(root,cards,opts.query,warnings):new Map();
   const ranked=[];
   for(const card of cards) {
-    if((card.status==='superseded'||replacements.has(card.id))&&opts['current-only']&&!opts['include-superseded']) continue;
+    if(!opts.follow&&(card.status==='superseded'||replacements.has(card.id))&&opts['current-only']&&!opts['include-superseded']) continue;
     const fields=[['cues',6],['aliases',6],['entities',5],['context',3],['title',2],['summary',1]];
     let score=0;const matched=[];
     for(const term of terms) {
@@ -180,7 +193,35 @@ export function cueCommand(command,root,opts) {
       }
       if(best){score+=best;matched.push(match);}
     }
-    if(score) ranked.push({card,score:score*matched.length,matched});
+    const sim=vectors.get(card.id);
+    const semantic=sim>=threshold&&stateOf(card)==='unchanged';
+    if(score||semantic) ranked.push({card,score:Number((score*matched.length+(semantic?Math.min(0.999,sim):0)).toFixed(4)),matched,
+      ...(semantic?{similarity:Number(sim.toFixed(4))}:{})});
+  }
+  // Redirect only unambiguous, evidence-backed chains. Keep the strongest match
+  // per destination, including its original attribution, before applying limit.
+  if(opts.follow) {
+    const unique=new Map();
+    for(const hit of ranked) {
+      const seen=new Set();
+      let card=hit.card, review;
+      while(replacements.has(card.id)||disputed.has(card.id)) {
+        const next=replacements.get(card.id)??[];
+        if(seen.has(card.id)) {review='cycle';break;}
+        if(disputed.has(card.id)) {review='invalid-evidence';break;}
+        if(next.length!==1) {review='multiple-replacements';break;}
+        seen.add(card.id);
+        card=byId.get(next[0]);
+      }
+      if(review) warnings.push({card:card.id,error:review});
+      if(opts['current-only']&&card.status==='superseded'&&!review) continue;
+      const previous=unique.get(card.id);
+      if(previous&&(previous.score>hit.score||(previous.score===hit.score&&card!==hit.card))) continue;
+      const via=card===hit.card?undefined:hit.card.id;
+      unique.set(card.id,{...hit,card,via,review});
+    }
+    ranked.length=0;
+    for(const value of unique.values()) ranked.push(value);
   }
   ranked.sort((a,b)=>b.score-a.score||a.card.id.localeCompare(b.card.id));
   const feedback=load(root,'feedback',warnings),resolutions=load(root,'resolutions',warnings);
@@ -195,7 +236,7 @@ export function cueCommand(command,root,opts) {
   for(const group of latestByFeedback.values()) {
     group.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id));
   }
-  const hits=ranked.slice(0,limit).map(({card,score,matched})=>{
+  const hits=ranked.slice(0,limit).map(({card,score,matched,via,review,similarity})=>{
     const sourceState=stateOf(card);
     const replacedBy=replacements.get(card.id)??[];
     const replacementNeedsReview=disputed.get(card.id)??[];
@@ -235,7 +276,8 @@ export function cueCommand(command,root,opts) {
         return {id:entry.id,rating:entry.rating,actor:entry.actor,reason:entry.reason,source:entry.source,sourceState};
       });
     }
-    return {id:card.id,title:card.title,summary:card.summary,status:card.status,effectiveStatus:replacedBy.length?'superseded':replacementNeedsReview.length&&card.status!=='superseded'?'needs-review':card.status,score,matched,source:card.source,sourceState,related:card.related,supersedes:card.supersedes,replacedBy,replacementNeedsReview,feedback:feedbackSummary};
+    const effectiveStatus=review?'needs-review':replacedBy.length?'superseded':replacementNeedsReview.length&&card.status!=='superseded'?'needs-review':card.status;
+    return {id:card.id,title:card.title,summary:card.summary,status:card.status,effectiveStatus,...(similarity!==undefined?{similarity,matchType:matched.length?'hybrid':'semantic'}:{}),...(via?{matchedVia:via}:{}),...(review?{review}:{}),score,matched,source:card.source,sourceState,related:card.related,supersedes:card.supersedes,replacedBy,replacementNeedsReview,feedback:feedbackSummary};
   });
-  return {mode:'local-cue-matching',hits,warnings:details?warnings:warnings.slice(0,3),warningCount:warnings.length,totalMatches:ranked.length,hint:hits.length?'Read source before relying on recalled candidates.':'No cue match; try alternate cues or raw search. Missing cards do not imply no history.'};
+  return {mode:vectors.size?'local-hybrid':'local-cue-matching',hits,warnings:details?warnings:warnings.slice(0,3),warningCount:warnings.length,totalMatches:ranked.length,hint:hits.length?'Read source before relying on recalled candidates.':'No cue match; try alternate cues or raw search. Missing cards do not imply no history.'};
 }

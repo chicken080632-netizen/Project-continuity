@@ -1,10 +1,16 @@
-# 安装与迁移 · v2.8
+# 安装与迁移 · v3.0
 
 本包提供按工种协作与本地项目记忆。推荐 Node.js 18+，无 npm 依赖；旧 Python 3.9+ 初始化器仍保留，但新增归档等功能使用 Node 脚本。
 
+从 v2.9 升级时无需重建记忆卡或重写项目规则。先用 doctor 检查指定项目。调度和可视化直接使用 Node。使用离线语义功能前，按[推理配置](references/semantic.md)准备 Python、量化模型与独立的用户级 runtime.json，再运行 semantic-status --details 和 semantic-index。缺少这些文件仍可使用关键词检索。Skill 包不携带模型、用户配置、项目数据或导出的面板。
+
+旧项目的 AGENTS.md、INDEX.md 保持原样。希望启用新流程时，明确调用 $project-continuity 并指定项目。新建对话可以重新读取 Skill，自动触发仍取决于宿主。
+
 ## 安装与更新
 
-复制整个文件夹到当前账号的 skill 目录（设置 CODEX_HOME 时为其中 skills，否则为用户目录 .codex/skills）。已有同名版本时先比较并备份，不覆盖未检查的定制文件。本次工作副本在 `D:\D_Codex\AI相关\project-continuity`，本机已安装位置为 `C:\Users\msi\.codex\skills\project-continuity`；其他机器不要复用本机绝对路径。按客户端支持方式重新载入，必要时开启新聊天；不保证当前聊天中已注入的旧说明自动更新。
+复制整个文件夹到当前账号的 skill 目录（设置 CODEX_HOME 时为其中 skills，否则为用户目录 .codex/skills）。已有同名版本时先比较并备份，不覆盖未检查的定制文件。按客户端支持方式重新载入，必要时开启新聊天；不保证当前聊天中已注入的旧说明自动更新。
+
+从 v2.8 升级无需重建卡片。原有项目入口保留原样。运行 doctor，查看 advisories 中的旧模板提示，按实际覆盖范围修正。原委派的 dependencies 现在按任务 ID 核验，旧记录缺少上游验收时，先核对历史，需要重做就另建任务，不补造验收。旧备份缺少清单时请保留原件，手动在副本中检查 verify、cue-verify 和 doctor。新建清单只能证明新快照的状态。
 
 ## 初始化与使用
 
