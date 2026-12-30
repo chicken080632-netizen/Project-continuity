@@ -121,3 +121,114 @@ test('planner: local delegation history blocks overlap and reused IDs, closed jo
   log('bad',{});
   assert.throws(() => plan([line('a')]),/unexpected delegation/i);
 });
+
+test('动态释放依赖，主线承担短链，避免重复交接',t=>{
+  const {plan}=fixture(t);
+  const p=plan([line('c',{effort:20}),line('b',{effort:10,dependencies:['a']}),line('a',{effort:10})],
+    {maxWorkers:1,handoffCost:2},true);
+  assert.equal(p.cost.elapsed,22);
+  assert.equal(p.cost.handoff,2);
+  assert.deepEqual(p.timeline.map(e=>[e.id,e.lane,e.start,e.end]),[['a',0,2,12],['c',1,2,22],['b',0,12,22]]);
+  assert.deepEqual(p.blocked.map(e=>e.id),['b']);
+  assert.equal(p.actual,null);
+});
+
+test('主线未结束时 worker 也可接续，独占资源跨时间段互斥',t=>{
+  const {plan}=fixture(t);
+  const p=plan([line('a',{effort:30,mainOnly:true}),line('b',{resources:['GPU']}),
+    line('c',{resources:['gpu']}),line('d',{effort:8,dependencies:['b']})],{handoffCost:1},true);
+  assert.equal(p.resourceConflicts.length,1);
+  const byId=Object.fromEntries(p.timeline.map(e=>[e.id,e]));
+  assert.ok(byId.b.end<=byId.c.start);
+  assert.ok(byId.b.end<=byId.d.start && byId.d.start<byId.a.end);
+  assert.equal(p.timeline.reduce((n,e)=>Math.max(n,e.end),0),p.cost.elapsed);
+  assert.equal(p.batches.reduce((n,e)=>n+e.duration,0),p.cost.elapsed);
+  assert.equal(plan([line('b',{resources:['gpu']}),line('c',{resources:['GPU']})]).mode,'solo');
+});
+
+test('变更只暂停受影响分支，记录实耗不改变预测和验收',t=>{
+  const {plan}=fixture(t);
+  const p=plan([line('a',{actual:{elapsed:8,rework:3}}),line('b',{dependencies:['a']}),
+    line('c',{dependencies:['b']}),line('d',{actual:{elapsed:6}})],{changed:['a']});
+  assert.deepEqual(p.affected,['a','b','c']);
+  assert.deepEqual(p.ready,['d']);
+  assert.deepEqual(p.accepted,[]);
+  assert.equal(p.partial,true);
+  assert.equal(p.cost.elapsed,12);
+  assert.deepEqual(p.actual,{source:'user-reported',count:2,elapsedSum:14,reworkCount:1,reworkSum:3});
+  assert.equal(plan([line('a',{actual:{elapsed:1}})]).actual.reworkSum,null);
+  for (const bad of [{actual:{elapsed:-1}},{actual:{elapsed:1,rework:2}},{accepted:true},
+    {resources:['x','X']},{resources:['']},{resources:'gpu'},{revision:''}]) {
+    assert.throws(()=>plan([line('a',bad)]));
+  }
+  assert.throws(()=>plan([line('a')],{changed:['other']}));
+});
+
+test('复用指定版本的真实验收，已返回未验收、源文件变化及交付变化均不释放下游',t=>{
+  const {root}=fixture(t);
+  const input=path.join(root,'input.json');
+  const call=(cmd,data)=>{
+    fs.writeFileSync(input,JSON.stringify(data));
+    return run(cmd,{project:root,input,...(cmd==='plan'?{}:{task:'a'})});
+  };
+  const revision='r1', agent='test';
+  const record=(stage,details)=>call('delegation-record',{stage,revision,...details});
+  const plan=(rev=revision)=>call('plan',{task:'样例',streams:[line('a',{revision:rev,resources:['camera']}),
+    line('b',{dependencies:['a']}),line('c',{dependencies:['b']}),line('d',{resources:['camera']})]});
+  const source=path.join(root,'req.txt'),artifact=path.join(root,'out','a');
+  fs.writeFileSync(source,'blue');
+  fs.mkdirSync(path.dirname(artifact));
+  fs.writeFileSync(artifact,'result');
+  fs.mkdirSync(path.join(root,'.project-memory'));
+  call('task-pin',{revision,sources:['req.txt']});
+  record('planned',{role:'a',reason:'独立',acceptance:'blue',dependencies:[],writePaths:['out/a']});
+  assert.ok(plan().ready.includes('a'));
+  record('spawned',{agent});
+  assert.deepEqual(plan().ready,[]);
+  record('returned',{agent,result:'done'});
+  call('task-bind',{revision,artifacts:['out/a']});
+  assert.equal(plan().mode,'blocked');
+  record('accepted',{review:'reviewed'});
+  assert.deepEqual(plan().accepted,['a']);
+  assert.deepEqual(plan().ready,['b','d']);
+  assert.deepEqual(plan().blocked.map(r=>r.id),['c']);
+  assert.equal(plan('r2').mode,'blocked');
+  assert.deepEqual(plan('r2').ready,[]);
+  assert.equal(call('plan',{task:'复用',streams:[line('a',{revision})]}).mode,'complete');
+  const overlap=call('plan',{task:'冲突',streams:[line('a',{revision}),line('new',{writePaths:['out']})]});
+  assert.equal(overlap.mode,'blocked');
+  assert.deepEqual(overlap.ready,[]);
+  fs.writeFileSync(source,'red');
+  assert.deepEqual(plan().affected,['a','b','c']);
+  fs.writeFileSync(source,'blue');
+  fs.writeFileSync(artifact,'changed');
+  assert.deepEqual(plan().ready,['d']);
+  assert.deepEqual(plan().affected,['a','b','c']);
+  assert.equal(run('delegation-status',{project:root,task:'a'}).state,'accepted');
+});
+
+test('64 条混合工作线按先后关系、槽位及多重独占资源执行',t=>{
+  const {plan}=fixture(t);
+  const streams=Array.from({length:64},(_,i)=>line('j'+i,{
+    effort:3+i%8,mainOnly:i%9===0,
+    resources:['gpu-'+i%7,'seat-'+i%5],
+    dependencies:i<9?[]:['j'+(i-9),'j'+(i-6)]
+  }));
+  const p=plan(streams,{maxWorkers:64,handoffCost:1},true);
+  assert.equal(new Set(p.timeline.map(e=>e.id)).size,64);
+  assert.ok(p.workers>=1 && p.workers<=4);
+  for(const job of streams) {
+    const event=p.timeline.find(e=>e.id===job.id);
+    if(job.mainOnly) assert.equal(event.lane,0);
+    for(const dep of job.dependencies) assert.ok(p.timeline.find(e=>e.id===dep).end<=event.start);
+    for(const other of p.timeline) {
+      if(other===event || other.end<=event.start || event.end<=other.start) continue;
+      assert.notEqual(other.lane,event.lane);
+      assert.ok(!other.resources.some(r=>event.resources.includes(r)));
+    }
+  }
+  for(const [index,c] of p.comparisons.entries()) {
+    assert.ok(c.workers<=c.limit);
+    if(index) assert.ok(c.elapsed<=p.comparisons[index-1].elapsed);
+  }
+});

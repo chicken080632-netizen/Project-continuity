@@ -30,7 +30,9 @@ test('delegation records enforce scope, revision, worker identity and acceptance
     put('req.txt','red');
     assert.throws(()=>record('art','accepted',{review:'reviewed'}),/Stale/);
     assert.equal(call('delegation-status',{task:'art'}).state,'returned');
-    record('art','closed',{reason:'superseded'});
+    assert.throws(()=>record('art','closed',{reason:'superseded',actual:{elapsed:5,rework:7}}),/actual/);
+    record('art','closed',{reason:'superseded',actual:{elapsed:5,rework:3}});
+    assert.equal(call('delegation-status',{task:'art',details:true}).events.at(-1).actual.rework,3);
     assert.equal(call('delegation-status',{task:'art'}).state,'closed');
   } finally {fs.rmSync(project,{recursive:true,force:true});}
 });

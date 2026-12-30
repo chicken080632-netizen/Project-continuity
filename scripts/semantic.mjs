@@ -81,48 +81,85 @@ export function semanticCommand(command,root,opts) {
   }
   if(warnings.length) return {ok:false,warnings,note:'Repair cue records before indexing. Existing cache unchanged.'};
   if(docs.length>30000) throw Error('Index limit is 30000 cards');
-  if(opts['dry-run']) return {ok:true,dryRun:true,cards:docs.length,toEmbed:missing.length,reused};
-  const result=infer(missing.map(d=>d.text),cache.model);
-  missing.forEach((d,i)=>{
+  const batch=Number(opts['batch-size']??30000);
+  if(!Number.isInteger(batch)||batch<1||batch>30000) throw Error('batch-size must be 1..30000');
+  const work=missing.slice(0,batch),pending=missing.length-work.length;
+  if(opts['dry-run']) return {ok:true,dryRun:true,cards:docs.length,toEmbed:work.length,reused,pending};
+  if(cache.model&&!work.length&&cache.records.size===reused)
+    return {ok:true,unchanged:true,cards:docs.length,embedded:0,reused,pending,dimensions:768,model:cache.model};
+  const result=work.length||!cache.model?infer(work.map(d=>d.text),cache.model):{fingerprint:cache.model};
+  work.forEach((d,i)=>{
     const encoded=result.vectors[i];
     vector(encoded);
     cache.records.set(d.id,{id:d.id,digest:d.digest,encoded});
   });
-  const content={schema,model:result.fingerprint,items:docs.map(d=>cache.records.get(d.id))};
+  const content={schema,model:result.fingerprint,items:docs.filter(d=>cache.records.get(d.id)?.digest===d.digest).map(d=>cache.records.get(d.id))};
   const data=JSON.stringify({...content,checksum:hash(JSON.stringify(content))});
   if(Buffer.byteLength(data)>maxBytes) throw Error('Semantic index exceeds 128 MiB');
   fs.mkdirSync(path.dirname(file),{recursive:true});
   const temp=file+'.tmp-'+crypto.randomUUID();
   fs.writeFileSync(temp,data,{flag:'wx'});
   fs.renameSync(temp,file);
-  return {ok:true,cards:docs.length,embedded:missing.length,reused,dimensions:768,model:result.fingerprint};
+  return {ok:true,cards:docs.length,embedded:work.length,reused,pending,dimensions:768,model:result.fingerprint};
 }
-export function similarities(root,cards,query,warnings) {
-  const scores=new Map();
-  if(!cards.length) return scores;
+// Always encode the original. A second view of a long question can separate
+// a short incidental context term from its subject. Keep explicit identifiers.
+function views(raw,cards) {
+  const full=raw.trim().slice(0,2000);
+  const split=full.match(/^([\p{Script=Han}]{2,5})[ ，、,]+(.{5,})$/u);
+  const candidates=split?[split[1]]:[5,4,3,2].map(n=>full.slice(0,n));
+  for(const prefix of candidates) {
+    if(!/^[\p{Script=Han}]{2,5}$/u.test(prefix)||/[无不非别未拒勿禁没否]/u.test(prefix)) continue;
+    const topic=split?split[2]:full.slice(prefix.length);
+    if(topic.length<5||!cards.some(c=>c.summary.includes(prefix)))continue;
+    if(cards.some(c=>[c.title,...c.cues,...c.aliases,...c.entities].some(term=>term.includes(prefix))))continue;
+    return [full,topic];
+  }
+  return [full];
+}
+export const batchKey=Symbol('local-query-batch');
+export function prepareQueries(root,cards,queries) {
+  const warnings=[],dict=new Map(),docs=cards.map(document);
+  const coverage={total:docs.length,cached:0,temporary:0,fresh:0,pending:docs.length};
   try {
-    const cache=readIndex(root);
-    const docs=cards.map(document);
-    const missing=docs.filter(d=>cache.records.get(d.id)?.digest!==d.digest);
-    const fresh=missing.length<=32?missing:[];
-    if(fresh.length!==missing.length) {
-      warnings.push({file:'semantic',error:missing.length+' uncached cards excluded from semantic lookup. Run semantic-index.'});
-      if(missing.length===docs.length) return scores;
-    }
-    const result=infer(['task: search result | query: '+query.slice(0,2000),...fresh.map(d=>d.text)],cache.model);
-    const q=vector(result.vectors[0]);
-    fresh.forEach((d,i)=>cache.records.set(d.id,{digest:d.digest,encoded:result.vectors[i+1]}));
-    for(const doc of docs) {
-      const item=cache.records.get(doc.id);
-      if(item?.digest!==doc.digest) continue;
-      const v=vector(item.encoded);
-      let score=0;
-      for(let i=0;i<v.length;i++) score+=q[i]*v[i];
-      scores.set(doc.id,Math.max(-1,Math.min(1,score)));
+    if(docs.length&&queries.length) {
+      const cache=readIndex(root);
+      const missing=docs.filter(d=>cache.records.get(d.id)?.digest!==d.digest);
+      coverage.cached=docs.length-missing.length;
+      // Avoid unbounded query-time indexing. Never silently omit all new cards.
+      const fresh=missing.slice(0,128);
+      if(fresh.length<missing.length) warnings.push({file:'semantic',error:(missing.length-fresh.length)+' uncached cards pending. Run semantic-index --batch-size 128.'});
+      const jobs=new Map([...new Set(queries)].map(q=>[q,views(q,cards)]));
+      const strings=[...new Set([...jobs.values()].flat())];
+      const result=infer([...strings.map(s=>'task: search result | query: '+s),...fresh.map(d=>d.text)],cache.model);
+      const qv=new Map(strings.map((s,i)=>[s,vector(result.vectors[i])]));
+      for(const [q,parts] of jobs)dict.set(q,parts.map(s=>qv.get(s)));
+      fresh.forEach((d,i)=>cache.records.set(d.id,{digest:d.digest,encoded:result.vectors[strings.length+i]}));
+      for(const doc of docs) {
+        const item=cache.records.get(doc.id);
+        if(item?.digest===doc.digest) doc.v=vector(item.encoded);
+      }
+      coverage.temporary=fresh.length;
+      coverage.fresh=coverage.cached+fresh.length;
+      coverage.pending=docs.length-coverage.fresh;
     }
   } catch(e) {
-    scores.clear();
+    dict.clear();
     warnings.push({file:'semantic',error:'Using only cue matches. '+e.message});
   }
-  return scores;
+  return (query,issues)=>{
+    issues.push(...warnings);
+    const scores=new Map(),parts=dict.get(query);
+    if(parts) for(const d of docs) {
+      if(!d.v)continue;
+      const sims=parts.map(q=>{
+        let dot=0;
+        for(let i=0;i<d.v.length;i++)dot+=q[i]*d.v[i];
+        return Math.max(-1,Math.min(1,dot));
+      });
+      // Keep the full-query contribution, but favour the question over a generic prefix.
+      scores.set(d.id,sims.length===1?sims[0]:0.2*sims[0]+0.8*sims[1]);
+    }
+    return {scores,coverage};
+  };
 }

@@ -1,6 +1,6 @@
 # 项目记忆入口：特征线索优先
 
-先从当前话题提取 2–5 个辨识词，用 memory.mjs resume 恢复简报，核对命中原文。旧名用 recall --follow 追踪修订，历史查询用普通 recall。按需读取 current.md 和相关事件，避免全量加载。
+先从当前话题提取 2–5 个辨识词，用 memory.mjs resume 恢复简报，核对命中原文。旧名用 recall --follow 追踪修订，历史查询用普通 recall。候选列表用 recall --brief，前后记忆用 timeline --card，原文用 passage --card。requirementsReview 为真时先核对完整要求。按需读取 current.md 和相关事件，避免全量加载。
 
 ## 检索路径
 
@@ -18,4 +18,4 @@
 
 ## 已索引范围与缺口
 
-用 coverage 查看归档中的待处理片段，用 cue-verify 检查现有卡片。可在此补充已处理的批次、主题与已知缺口。未填写导航时仍须检索实际记录。
+指定导出用 import-chat 预览并续入，import-status 查序号缺口。用 coverage 查看归档中的待处理片段，用 cue-verify 检查现有卡片。可在此补充已处理的批次、主题与已知缺口。未填写导航时仍须检索实际记录。

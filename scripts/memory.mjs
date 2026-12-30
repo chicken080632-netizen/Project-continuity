@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {triggerEval} from './trigger.mjs';
 import {taskCommand} from './tasks.mjs';
 // Node 18+, local filesystem only. No background process or account-log access.
 import fs from 'node:fs';
@@ -11,6 +12,10 @@ import { delegation } from './delegation.mjs';
 import { semanticCommand } from './semantic.mjs';
 import { planner } from './planner.mjs';
 import { dashboard } from './dashboard.mjs';
+import {checkOptions,parse} from './options.mjs';
+import {contextCommand} from './context.mjs';
+import {importer} from './importer.mjs';
+import {imageReceipt} from './image-receipt.mjs';
 
 const start = '<!-- project-continuity:start -->';
 const end = '<!-- project-continuity:end -->';
@@ -68,8 +73,10 @@ function verifyBackup(root) {
   return {ok:!failures.length,checked:actual.length,manifestSha256:hash(data),failures};
 }
 export function run(command, opts) {
+  checkOptions(command,opts);
   const root = fs.realpathSync(path.resolve(required(opts,'project')));
   if (!fs.statSync(root).isDirectory()) throw Error('Project must be a directory');
+  if(command==='trigger-eval')return triggerEval(opts);
   if (continuityCommands.includes(command)) return continuity(command, root, opts, run);
   const memory = safe(root,path.join(root,'.project-memory'));
   const agents = safe(root,path.join(root,'AGENTS.md'));
@@ -107,14 +114,31 @@ export function run(command, opts) {
     const health={};
     if(fs.existsSync(memory))for(const name of ['verify','memory-health','task-health','delegation-health']){try{health[name]=run(name,{project:root});}catch(e){health[name]={ok:false,error:e.message};}}
     const advisories=[];
+    if(fs.existsSync(memory))try {
+      const {batches,staging}=run('import-status',{project:root});
+      if(batches||staging.length)health.imports={ok:true,batches,staging:staging.length};
+      if(staging.length)advisories.push('Check unfinished import staging directories via import-status.');
+    } catch(e){health.imports={ok:false,error:e.message};}
+    const coreOk=findings.every(f=>f.state==='ok')&&cueHealth?.ok===true&&Object.values(health).every(h=>h.ok===true);
+    if(health['task-health']?.historical?.length) advisories.push('Closed tasks have historical differences. See task-health.historical.');
+    try {
+      if(fs.existsSync(safe(root,path.join(memory,'semantic','embeddings.json')))) {
+        const status=run('semantic-status',{project:root});
+        health.semantic=status;
+        if(status.pending||status.obsolete||!status.configured) advisories.push('Semantic cache incomplete or runtime not configured. See semantic-status --details.');
+      }
+    } catch(e){health.semantic={ok:false,error:e.message};advisories.push('Optional index damaged. Review and run semantic-index --rebuild.');}
     const entry=findings.find(f=>f.name==='memory-entry');
     if((cueHealth?.checked||health.verify?.checked)&&entry.state==='ok'&&fs.readFileSync(entry.path,'utf8').includes('尚未导入历史，也未提取旧档特征。')) {
       advisories.push('INDEX still contains the initial empty-history note. Review coverage and update the note without replacing project rules.');
     }
-    return {project:root,health,ok:findings.every(f=>f.state==='ok')&&cueHealth?.ok===true&&Object.values(health).every(h=>h.ok===true),findings,cueHealth,advisories,repairPreview:['init only creates missing templates; it never upgrades existing INDEX or rules.','For needs-update entries, read existing rules, prepare a minimal diff, preserve user content and authorization; do not auto-replace files.'],hostAutoLoad:'not-tested'};
+    return {project:root,health,coreOk,ok:coreOk&&health.semantic?.ok!==false,findings,cueHealth,advisories,repairPreview:['init only creates missing templates; it never upgrades existing INDEX or rules.','For needs-update entries, read existing rules, prepare a minimal diff, preserve user content and authorization; do not auto-replace files.'],hostAutoLoad:'not-tested'};
   }
   if (command==='plan') return planner(root,opts,run);
   if (!fs.existsSync(memory)||!fs.statSync(memory).isDirectory()) throw Error('Initialize memory first');
+  if(['timeline','passage'].includes(command))return contextCommand(command,root,opts);
+  if(['import-chat','import-status'].includes(command))return importer(command,root,opts,run);
+  if(['image-receipt','image-verify'].includes(command))return imageReceipt(command,root,opts,run);
   if (['semantic-index','semantic-status'].includes(command)) return semanticCommand(command,root,opts);
   if (command==='dashboard') return dashboard(root,opts,run);
   if (['delegation-record','delegation-status','delegation-check','delegation-health'].includes(command)) return delegation(command, root, opts, run);
@@ -128,6 +152,7 @@ export function run(command, opts) {
     if (!fs.statSync(input).isFile()) throw Error('Input must be a file');
     const data = fs.readFileSync(input);
     const archive = safe(root,path.join(memory,'archive'));
+    if(opts['dry-run']) return {dryRun:true,kind,bytes:data.length,sha256:hash(data)};
     const id = new Date().toISOString().replace(/[:.]/g,'-')+'-'+crypto.randomUUID();
     const pending = safe(root,path.join(archive,'.pending-'+id));
     const destination = safe(root,path.join(archive,id));
@@ -233,14 +258,8 @@ export function run(command, opts) {
 function required(opts,key) { if(typeof opts[key]!=='string' || !opts[key].trim()) throw Error(`Missing --${key}`); return opts[key]; }
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   try {
-    const [command,...args] = process.argv.slice(2), opts={};
-    for(let i=0;i<args.length;i++) {
-      if(!args[i].startsWith('--')) throw Error('Expected --option');
-      const key=args[i].slice(2);
-      if(Object.hasOwn(opts,key)) throw Error(`Duplicate option: ${key}`);
-      opts[key]=['dry-run','include-superseded','current-only','details','follow','semantic','rebuild'].includes(key) ? true : args[++i];
-    }
-    const result=run(command,opts);
+    const [command,...args] = process.argv.slice(2);
+    const result=run(command,parse(args));
     console.log(JSON.stringify(result,null,2));
     if(result.ok===false) process.exitCode=1;
   } catch(e) { console.error(e.message); process.exitCode=1; }

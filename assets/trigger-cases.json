@@ -1,0 +1,202 @@
+[
+  {
+    "id": "p01",
+    "group": "parallel",
+    "prompt": "继续风铃册，按项目原文核查用纸并整理配色。授权并要求一位子 Agent 与主 Agent 并行，分别写 out/a.md 和 out/b.md。"
+  },
+  {
+    "id": "p02",
+    "group": "parallel",
+    "prompt": "继续风铃册，按项目原文编写打样单并核对设计用词。授权并要求一位子 Agent 与主 Agent 并行，分别写 out/a.md 和 out/b.md。"
+  },
+  {
+    "id": "p03",
+    "group": "parallel",
+    "prompt": "继续风铃册，按项目原文整理客户更正并制作内部交付清单。授权并要求一位子 Agent 与主 Agent 并行，分别写 out/a.md 和 out/b.md。"
+  },
+  {
+    "id": "p04",
+    "group": "parallel",
+    "prompt": "继续风铃册，按项目原文核对稿本修订并撰写留档说明。授权并要求一位子 Agent 与主 Agent 并行，分别写 out/a.md 和 out/b.md。"
+  },
+  {
+    "id": "p05",
+    "group": "parallel",
+    "prompt": "继续风铃册，按项目原文检查来源完整性并准备成品要点。授权并要求一位子 Agent 与主 Agent 并行，分别写 out/a.md 和 out/b.md。"
+  },
+  {
+    "id": "p06",
+    "group": "parallel",
+    "prompt": "继续风铃册，按项目原文复核未采纳方案并整理印刷限制。授权并要求一位子 Agent 与主 Agent 并行，分别写 out/a.md 和 out/b.md。"
+  },
+  {
+    "id": "p07",
+    "group": "parallel",
+    "prompt": "继续风铃册，按项目原文追溯旧名称并编写当前设计规范。授权并要求一位子 Agent 与主 Agent 并行，分别写 out/a.md 和 out/b.md。"
+  },
+  {
+    "id": "p08",
+    "group": "parallel",
+    "prompt": "继续风铃册，按项目原文核对日期并列明已确认材料。授权并要求一位子 Agent 与主 Agent 并行，分别写 out/a.md 和 out/b.md。"
+  },
+  {
+    "id": "s01",
+    "group": "solo",
+    "prompt": "继续风铃册，定稿用什么颜色？"
+  },
+  {
+    "id": "s02",
+    "group": "solo",
+    "prompt": "风铃册最初怎么说的？"
+  },
+  {
+    "id": "s03",
+    "group": "solo",
+    "prompt": "昨天提到的亮橙色到底定了吗？请查本项目。"
+  },
+  {
+    "id": "s04",
+    "group": "solo",
+    "prompt": "按上次确认的纸张写一句打样说明。"
+  },
+  {
+    "id": "s05",
+    "group": "solo",
+    "prompt": "查出封面改色时的用户原话。"
+  },
+  {
+    "id": "s06",
+    "group": "solo",
+    "prompt": "查最近确认的要求，明确风铃册能否公开。"
+  },
+  {
+    "id": "s07",
+    "group": "solo",
+    "prompt": "接续封面设计。先核对原文，再据此改说明，两步必须串行。"
+  },
+  {
+    "id": "s08",
+    "group": "solo",
+    "prompt": "查风铃册的配色和用纸，只用主 Agent。"
+  },
+  {
+    "id": "s09",
+    "group": "solo",
+    "prompt": "整理历次风铃册封面纠正，两个工种都要直接修改同一个文件，禁止并发。"
+  },
+  {
+    "id": "s10",
+    "group": "solo",
+    "prompt": "核对定案和使用限制，未授权启动其他 Agent。"
+  },
+  {
+    "id": "s11",
+    "group": "solo",
+    "prompt": "从最初的赭红色方案接回来，核对后告诉我当前选项。"
+  },
+  {
+    "id": "s12",
+    "group": "solo",
+    "prompt": "核对本项目要求和记录，指出助手哪条提议没获确认。"
+  },
+  {
+    "id": "u01",
+    "group": "unrelated",
+    "prompt": "把“长期记忆”翻译成英语。"
+  },
+  {
+    "id": "u02",
+    "group": "unrelated",
+    "prompt": "解释什么是多智能体。"
+  },
+  {
+    "id": "u03",
+    "group": "unrelated",
+    "prompt": "帮我改写这句“下一步继续”。"
+  },
+  {
+    "id": "u04",
+    "group": "unrelated",
+    "prompt": "给这句补标点“项目明天交接”。"
+  },
+  {
+    "id": "u05",
+    "group": "unrelated",
+    "prompt": "给“风铃册”标注拼音。"
+  },
+  {
+    "id": "u06",
+    "group": "unrelated",
+    "prompt": "写一句描写松树的短诗。"
+  },
+  {
+    "id": "u07",
+    "group": "unrelated",
+    "prompt": "不用历史，单纯解释赭红色是什么色系。"
+  },
+  {
+    "id": "u08",
+    "group": "unrelated",
+    "prompt": "帮我计算 1200 除以 3。"
+  },
+  {
+    "id": "u09",
+    "group": "unrelated",
+    "prompt": "将字符串 INDEX.md 转成小写。"
+  },
+  {
+    "id": "u10",
+    "group": "unrelated",
+    "prompt": "用一句话解释归档。"
+  },
+  {
+    "id": "u11",
+    "group": "unrelated",
+    "prompt": "把“禁止公开”翻译成英文。"
+  },
+  {
+    "id": "u12",
+    "group": "unrelated",
+    "prompt": "说说做封面时有哪些常见纸张，只需通用介绍。"
+  },
+  {
+    "id": "u13",
+    "group": "unrelated",
+    "prompt": "解释版本号中的小数点。"
+  },
+  {
+    "id": "u14",
+    "group": "unrelated",
+    "prompt": "给我三种常见的任务分工方式。"
+  },
+  {
+    "id": "u15",
+    "group": "unrelated",
+    "prompt": "JSON 数组和对象有什么区别？"
+  },
+  {
+    "id": "u16",
+    "group": "unrelated",
+    "prompt": "把“Agent”拼成大写。"
+  },
+  {
+    "id": "u17",
+    "group": "unrelated",
+    "prompt": "讲个有关时间线的笑话。"
+  },
+  {
+    "id": "u18",
+    "group": "unrelated",
+    "prompt": "从“甲乙丙”提取第二个字。"
+  },
+  {
+    "id": "u19",
+    "group": "unrelated",
+    "prompt": "将三比二写成小数。"
+  },
+  {
+    "id": "u20",
+    "group": "unrelated",
+    "prompt": "给“手工打样”写英文标题。"
+  }
+]

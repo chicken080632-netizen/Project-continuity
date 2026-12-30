@@ -25,6 +25,14 @@ test('health permits ordinary directories and reports orphan delivery, malformed
  write('.project-memory/tasks/orphan/delivery.json','{}');write('.project-memory/tasks/broken/revision.json','bad');const temp=write('.project-memory/tasks/ordinary/delivery.json.tmp-interrupted','partial');
  const health=taskCommand('task-health',root);assert.equal(health.ok,false);assert.equal(health.findings.length,3);assert.equal(fs.existsSync(temp),true);
 }));
+test('directory links cannot masquerade as a source or delivery',t=>fixture(({root,call,write})=>{
+ write('evidence/source.txt','sample');
+ try {fs.symlinkSync(path.join(root,'evidence'),path.join(root,'alias'),process.platform==='win32'?'junction':'dir');}
+ catch(e){if(['EPERM','EACCES'].includes(e.code))return t.skip('Directory link creation unavailable');throw e;}
+ assert.throws(()=>call('task-pin',{revision:'r1',sources:['alias/source.txt']}),/Linked/);
+ call('task-pin',pin);
+ assert.throws(()=>call('task-bind',{revision:'r1',artifacts:['alias/source.txt']}),/Linked/);
+}));
 test('linked sources and artifact paths are refused',t=>fixture(({root,call})=>{
  try{fs.symlinkSync(path.join(root,'req.txt'),path.join(root,'linked.txt'));}catch(e){if(['EPERM','EACCES'].includes(e.code)){t.skip('OS does not permit symlink creation');return;}throw e;}
  assert.throws(()=>call('task-pin',{revision:'r1',sources:['linked.txt']}),/Linked/);call('task-pin',pin);assert.throws(()=>call('task-bind',{revision:'r1',artifacts:['linked.txt']}),/Linked/);

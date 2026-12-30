@@ -1,10 +1,12 @@
-# 安装与迁移 · v3.0
+# 安装与迁移 · v3.2
 
 本包提供按工种协作与本地项目记忆。推荐 Node.js 18+，无 npm 依赖；旧 Python 3.9+ 初始化器仍保留，但新增归档等功能使用 Node 脚本。
 
-从 v2.9 升级时无需重建记忆卡或重写项目规则。先用 doctor 检查指定项目。调度和可视化直接使用 Node。使用离线语义功能前，按[推理配置](references/semantic.md)准备 Python、量化模型与独立的用户级 runtime.json，再运行 semantic-status --details 和 semantic-index。缺少这些文件仍可使用关键词检索。Skill 包不携带模型、用户配置、项目数据或导出的面板。
+从 v2.9 或 v3.0 升级时无需重建记忆卡或重写项目规则。先用 doctor 检查指定项目。调度和可视化直接使用 Node。使用离线语义功能前，按[推理配置](references/semantic.md)准备 Python、量化模型与独立的用户级 runtime.json，再运行 semantic-status --details 和 semantic-index。缺少这些文件仍可使用关键词检索。Skill 包不携带模型、用户配置、项目数据或导出的面板。
 
 旧项目的 AGENTS.md、INDEX.md 保持原样。希望启用新流程时，明确调用 $project-continuity 并指定项目。新建对话可以重新读取 Skill，自动触发仍取决于宿主。
+
+v3.2 会拒绝未知、重复或命令不支持的参数。原有卡可继续使用，未标 scope 的卡在不限定范围时可查。交接目录默认严格校验。升级后运行 doctor，旧的关闭记录差异单列。查阅[检索与兼容性](references/recall-v32.md)。
 
 ## 安装与更新
 

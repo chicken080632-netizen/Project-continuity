@@ -8,6 +8,12 @@ const text = (value, name) => {
   if (typeof value!=='string'||!value.trim()||value.length>1000) throw Error('Invalid '+name);
   return value;
 };
+function measured(value){
+  if(!value||Object.keys(value).some(k=>!['elapsed','rework'].includes(k))||
+    !Number.isInteger(value.elapsed)||value.elapsed<0||value.elapsed>1e9||
+    (value.rework!==undefined&&(!Number.isInteger(value.rework)||value.rework<0||value.rework>value.elapsed)))throw Error('Invalid actual elapsed or rework');
+  return value;
+}
 function projectPath(root, value) {
   if(typeof value!=='string'||value.includes('\\')||value.includes(':')||
       value.split('/').some(part=>!part||/[. ]$/.test(part))) throw Error('Use canonical project-relative paths');
@@ -24,13 +30,13 @@ function validatePlan(root,task,plan) {
     if(/^(AGENTS\.md|\.git|\.codex|\.agents)(\/|$)/i.test(value)) throw Error('Protected write path');
     if(/^\.project-memory(\/|$)/i.test(value)) {
       const base='.project-memory/tasks/'+task+'/';
-      if(!value.startsWith(base)||/^(revision\.json|delivery\.json|delegation)(\/|$)/i.test(value.slice(base.length))) throw Error('Protected memory path');
+      if(!value.startsWith(base)||/^(revision\.json|delivery\.json|image-receipt\.json|delegation)(\/|$)/i.test(value.slice(base.length))) throw Error('Protected memory path');
     }
   }
   const deps=plan.dependencies;
   if(!Array.isArray(deps)||new Set(deps).size!==deps.length||deps.some(id=>typeof id!=='string'||!taskId.test(id)||id===task)) throw Error('Invalid dependencies');
 }
-function history(root,task) {
+export function history(root,task) {
   const base='.project-memory/tasks/'+task;
   const dir=local(root,base+'/delegation');
   const events=[];
@@ -44,6 +50,7 @@ function history(root,task) {
     const prior=events.at(-1);
     if(event.stage!==stage||event.task!==task||text(event.revision,'revision')!==pin.revision||
        !(prior?allowed[prior.stage]?.includes(stage):stage==='planned')) throw Error('Invalid delegation history: '+task+'/'+stage);
+    if(event.actual!==undefined) measured(event.actual);
     if(stage==='planned') validatePlan(root,task,event);
     if(stage==='spawned') {
       text(event.agent,'agent');
@@ -98,6 +105,7 @@ export function delegation(command, root, opts, run) {
         if(log.at(-1).stage==='accepted') {
           const result=readiness(root,task,log,run);
           if(!result.ok) findings.push({task,blockers:result.blockers});
+          if(log.at(-1).imageVerified||fs.existsSync(local(root,'.project-memory/tasks/'+task+'/image-receipt.json'))) run('image-verify',{project:root,task});
         }
       } catch(e) {findings.push({task,error:e.message});}
     }
@@ -161,8 +169,16 @@ export function delegation(command, root, opts, run) {
     const scopes=events[0].writePaths;
     if(delivery.artifacts.some(a=>!scopes.some(scope=>contains(scope,a.path)))) throw Error('Delivery outside declared write paths');
     details={review:text(event.review,'review evidence'),artifacts:delivery.artifacts.map(a=>a.path)};
+    if(fs.existsSync(local(root,base+'/image-receipt.json'))) {
+      if(!run('image-verify',{project:root,task:opts.task}).verified) throw Error('Image verification failed');
+      details.imageVerified=true;
+    }
   } else {
     details={reason:text(event.reason,'closure reason')};
+  }
+  if(event.actual!==undefined){
+    if(!['accepted','closed'].includes(stage))throw Error('Record actual only on acceptance or closure');
+    details.actual=measured(event.actual);
   }
   fs.mkdirSync(dir,{recursive:true});
   const record={task:opts.task,revision,stage,...details,recordedAt:new Date().toISOString()};

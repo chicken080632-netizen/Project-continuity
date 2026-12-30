@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {history} from './delegation.mjs';
 const digest = data => crypto.createHash('sha256').update(data).digest('hex');
 const note = 'Hash verification establishes provenance and integrity, not content acceptance.';
 function nonempty(value,label) { if(typeof value!=='string'||!value.trim()) throw Error(`${label} must be nonempty`); return value; }
@@ -37,7 +38,7 @@ export function taskCommand(command,root,opts={}) {
  root=path.resolve(root);if(!fs.statSync(root).isDirectory())throw Error('Project must be a directory');
  const base='.project-memory/tasks';safe(root,base);
  if(command==='task-health') {
-  const findings=[],tasks=[];const dir=safe(root,base);
+  const findings=[],tasks=[],historical=[];const dir=safe(root,base);
   if(!fs.existsSync(dir))return {ok:true,tasks,findings,note};
   for(const entry of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))) {
    try {
@@ -47,10 +48,13 @@ export function taskCommand(command,root,opts={}) {
     for(const file of files)if(/(?:\.tmp(?:-|$)|\.pending|^pending)/.test(file))findings.push({task:entry.name,error:`Interrupted temporary file: ${file}`});
     if(!files.includes('revision.json')) {if(files.includes('delivery.json'))throw Error('Delivery has no revision');tasks.push({task:entry.name,pinned:false});continue;}
     const checked=taskCommand(files.includes('delivery.json')?'task-verify':'task-check',root,{task:entry.name});tasks.push(checked);
-    if(!checked.ok)findings.push({task:entry.name,error:'Task verification failed',failures:checked.failures});
+    if(!checked.ok){
+      const expired=history(root,entry.name).at(-1)?.stage==='closed'&&checked.failures.every(f=>f.source&&(f.error==='Hash mismatch'||f.error.startsWith('ENOENT')));
+      (expired?historical:findings).push({task:entry.name,error:expired?'Closed task differs from current files':'Task verification failed',failures:checked.failures});
+    }
    }catch(e){findings.push({task:entry.name,error:e.message});}
   }
-  return {ok:!findings.length,tasks,findings,note};
+  return {ok:!findings.length,tasks,findings,historical,note};
  }
  const id=taskId(opts.task),dir=`${base}/${id}`,manifestPath=`${dir}/revision.json`,deliveryPath=`${dir}/delivery.json`;
  safe(root,dir);
